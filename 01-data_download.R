@@ -25,6 +25,6 @@ nrow(bangladesh_boundaries)
 names(bangladesh_boundaries)
 
 # Save boundaries 
-st_write(bangladesh_boundaries, "bangladesh_upazilas.gpkg")
+st_write(bangladesh_boundaries, "data/raw/bangladesh_upazilas.gpkg")
 
      
