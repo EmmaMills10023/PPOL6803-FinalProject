@@ -26,5 +26,9 @@ names(bangladesh_boundaries)
 
 # Save boundaries 
 st_write(bangladesh_boundaries, "data/raw/bangladesh_upazilas.gpkg")
+wb_bg_poverty <- st_read("data/raw/gis_data/shp/Bangladesh_Upazilas.shp")
+
+# Read Nightlight Data
+ntl <- read.csv("ntl_summary_2015.csv")
 
      
