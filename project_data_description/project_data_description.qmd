@@ -1,0 +1,61 @@
+---
+title: "Project Data Description"
+format: typst
+editor: visual
+---
+
+## Question of Interest
+
+One potential question of interest that I and my group are interested in is whether we can accurately predict poverty levels using both local marketplace size or density and prevalence of night lights.
+
+While we have not as a group decided which country(/ies) to focus on, I chose to focus on Malawi in this assignment, namely because there is available and extensive National Household Survey Data which would be particularly useful to test accuracy of a model's predictions of poverty levels.
+
+## Potential Datasets
+
+**Malawi Fifth Integrated Household Survey (IHS5)**
+
+The IHS5 is a nationally representative household survey conducted by Malawi's National Statistics Office between April 2019 and April 2020. It collects information on household consumption, expenditures, income, employment, education, agriculture, housing, and access to services.
+
+- The data is collected through a stratified, two-stage household sampling design based on Malawi's 2018 Population and Housing Census. Enumerators administered questionnaires using computer-assisted personal interviewing (CAPI).
+
+- There is a clear data dictionary – the World Bank Microdata Library provides a detailed, file-by-file data dictionary, variable descriptions, questionnaires, and survey documentation.
+
+- Unit of analysis: household-level.
+
+- Dimensions: the survey contains 11,434 responding households across 717 completed enumeration areas. It consists of numerous separate data files. The household identification file contains 11,434 observations and 21 variables, but other modules have different numbers of observations and variables.
+
+- Missingness: There was approximately a 93% household response rate. Some enumeration areas could not be surveyed because of COVID-19 disruptions.
+
+-  Limitations: Survey responses may contain recall and reporting errors, particularly for consumption and income. The data cover a limited period, which is not sufficient to describe or identify long-term poverty trends. The survey's geographic identifiers may not support precise household-level spatial matching in the public files.
+
+**VIIRS Annual Nighttime Lights V2.2**
+
+The Visible Infrared Imaging Radiometer Suite (VIIRS) nighttime-light dataset measures artificial illumination observed from space. The annual V2.2 provides global radiance measurements that can serve as proxies for electrification, settlement development, and economic activity. The time series spans 2012–2024.
+
+- How the data are created: satellite sensors record nighttime light emissions. Observations are combined into annual composites after filtering for clouds, sunlight, moonlight, background noise, and temporary light sources such as fires.
+
+- There is a clear data dictionary, which defines units, spatial resolution, and coverage variables, among other specifications.
+
+- Unit of analysis: individual geographic raster pixels, observed annually.
+
+- Dimensions: global annual raster images at approximately 500-meter resolution (15 arc-seconds). The product contains eight bands, including average, median, minimum, and maximum radiance and observation-coverage counts.
+
+- Missingness: cloud cover and other atmospheric conditions could reduce the number of usable observations. The dataset does include cf_cvg, which records cloud-free observation counts, but there may be periods when there is substantial missing data because of weather/atmospheric conditions.
+
+- Limitations: annual composites can obscure seasonal changes, while approximately 500-meter pixels may be too coarse to identify individual small markets. Moreover, missing data during certain seasons or time periods may hide some dynamics of markets which could be relevant to our study.
+
+**OpenStreetMap (OSM)**
+
+OpenStreetMap is a publicly accessible, crowdsourced geographic database containing information about roads, buildings, businesses, marketplaces, and other physical features. OSM can help us identify the distribution and accessibility of local markets in Malawi. Marketplaces are commonly identified using a specific marketplace tag.
+
+- How the data are created: geographic information is contributed and updated by volunteers, organizations, and mapping communities. Contributors use GPS observations, field surveys, aerial imagery, and other permitted sources to map geographic features.
+
+- There is not really a clear data dictionary for this dataset, although the OSM Wiki does provide documentation of common tags and geographical features.
+
+- Unit of analysis: Individual geographic features represented as nodes (points), ways (lines or polygons), and relations (groups of geographic elements). In the context of this project, each marketplace could represent one observation.
+
+- Dimensions: specifically for Malawi marketplaces, columns would include feature ID, geometry, market name, and descriptive tags, while each marketplace would represent an observation.
+
+- Missingness: some marketplaces may not be mapped at all, while mapped markets may lack attributes such as names, operating hours, or physical boundaries. Missing attributes do not necessarily mean that the characteristics are absent in reality, just that they have not been reported and added to the database.
+
+- Limitations: crowdsourced mapping quality and completeness vary across regions, especially in rural areas. Importantly, changes in the number of mapped markets may reflect increased mapping activity rather than actual market growth.
