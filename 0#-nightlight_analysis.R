@@ -7,27 +7,28 @@ library(DALEXtra)
 
 #====================
 # EDIT HERE ONLY:
-model_obj_lasso <-  # HERE: fitted workflow (AKA output of fit())
-model_obj_reg_tree <-  # HERE: fitted workflow (AKA output of fit())
-model_obj_knn <-  # HERE: fitted workflow (AKA output of fit())
-model_data <- # HERE: dataframe used to train model
-outcome_var <- # HERE: outcome variable name (as a string)
-nl_var <- # HERE: nightlights variable name (as a string)
+# (Note: Coded fitted workflow here as only best model is fitted in modeling R script)
+model_obj_lasso <- finalize_workflow(lasso_wf, select_best(lasso_res, metric = "rmse")) |> fit(upz_train) # HERE: fitted workflow
+model_obj_reg_tree <- finalize_workflow(tree_wf, select_best(tree_res, metric = "rmse")) |> fit(upz_train) # HERE: fitted workflow
+model_obj_knn <- finalize_workflow(knn_wf, select_best(knn_res, metric = "rmse")) |> fit(upz_train)  # HERE: fitted workflow
+model_data <- upz_train # HERE: dataframe used to train model
+outcome_var <- "poverty_hcr" # HERE: outcome variable name (as a string)
+nl_var <- "ntl_2015" # HERE: nightlights variable name (as a string)
 n_obs <- 100 # number of observations to sample for ICE plots
-n_grid <- 10 # number of grid points for PDP plots
+n_grid <- 30 # number of grid points for PDP plots
 #================
 
 
 # Question: How important is nightlights to our model?
 
-var_analysis <- function(model_obj) {
+var_analysis <- function(model_obj, model_name) {
   # Create a DALEX explainer object
   explainer <- explain_tidymodels(
     model = model_obj,
     data = model_data |>
       select(-all_of(outcome_var)), # using -all_of() because outcome_var is a string
     y = model_data[[outcome_var]], # similarly, using [[ ]] to get column by the assigned string name
-    label = "Model"
+    label = model_name
   )
   
   # ICE
@@ -48,26 +49,30 @@ var_analysis <- function(model_obj) {
   # PDP + ICE
   ggplot() +
     geom_line(
-      data = as.dataframe(ice_data), 
-      aes(x = .data[[nl_var]], 
+      data = as.data.frame(ice_data), 
+      aes(x = .data[[nl_var]], # using this because nl_var is a string
       y = `_yhat_`, 
       group = `_ids_`), 
-      alpha = 0.2, color = "gray50") +
+      alpha = 0.4, color = "gray50") +
     geom_line(
-      data = as.dataframe(pdp_data), 
+      data = pdp_data$agr_profiles, # pdp_data is a list, and agr_profiles gives us the PDP line
       aes(x = `_x_`, 
       y = `_yhat_`), 
       color = "blue", 
       linewidth = 1) +
+    scale_x_log10() +
     labs(
-      title = "PDP + ICE Plot", 
+      title = paste("PDP + ICE Plot:", model_name), 
       subtitle = "Individual profiles in gray, average profile in blue",
-      x = "Nightlights", 
-      y = "Predicted Outcome")
+      x = "Nightlights (log scale)", 
+      y = "Predicted Poverty Rate")
 }
 
-var_analysis(model_obj_lasso)
-var_analysis(model_obj_reg_tree)
-var_analysis(model_obj_knn)
+var_analysis(model_obj_lasso, "Lasso")
+
+var_analysis(model_obj_reg_tree, "Regression Tree") # 3 leafs in regression tree, so 3 ICE lines
+
+var_analysis(model_obj_knn, "KNN")
+
 
 
