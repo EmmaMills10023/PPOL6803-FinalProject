@@ -69,10 +69,13 @@ var_analysis <- function(model_obj, model_name) {
 }
 
 var_analysis(model_obj_lasso, "Lasso")
+ggsave("LASSO PDP + ICE Plot.png")
 
 var_analysis(model_obj_reg_tree, "Regression Tree") # 3 leafs in regression tree, so 3 ICE lines
+ggsave("REG TREE PDP + ICE Plot.png")
 
 var_analysis(model_obj_knn, "KNN")
+ggsave("KNN PDP + ICE Plot.png")
 
 
 

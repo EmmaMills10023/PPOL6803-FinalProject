@@ -104,3 +104,55 @@ vip(
   horizontal   = TRUE
 )
 
+
+# Need to make wide dataset to order by KNN importance
+vi_all_wide <- bind_rows(
+  mutate(lasso_vi, Model = "Lasso"),
+  mutate(reg_tree_vi, Model = "Regression Tree"),
+  mutate(knn_vi, Model = "KNN")
+) |>
+  select(Variable, Model, Importance) |>
+  pivot_wider(names_from = Model, values_from = Importance) |>
+  arrange(-KNN)
+
+vi_all_long <- vi_all_wide |>
+  pivot_longer(-Variable, names_to = "Model", values_to = "Importance") |>
+  group_by(Model) |>
+  mutate(Share = Importance / sum(Importance)) |>
+  ungroup() |>
+  mutate(Variable = fct_reorder(Variable, Share, .fun = mean))
+
+
+# Columns for Variable Importance
+vi_col <- ggplot() +
+  geom_col(vi_all_long, mapping =
+             aes(x = Share, y = Variable), fill = "#003DA5") + # from GT colors. Hoya Saxa!
+  facet_wrap(~Model) +
+  labs(x = "Share of total permutation importance", y = NULL) +
+  theme_minimal()
+
+vi_col
+ggsave("vi_col.png")
+
+# Heatmap
+vi_heat <- ggplot() +
+  geom_tile(vi_all_long, mapping =
+              aes(fill = Share, x = Model, y = Variable)) +
+  scale_fill_gradient(low = "white", high = "#003DA5", labels = percent) +
+  scale_x_discrete(position = "top") + # Put model name at top 
+  geom_text(vi_all_long, mapping = aes(x = Model, y = Variable, label =
+    if_else( # Needed to make only non-zero perentages show up
+      Share > 0,
+      scales::percent(Share, accuracy = 1),
+      ""
+    )
+  ), size = 3) +
+  theme(panel.grid = element_blank()) # remove gridlines
+
+vi_heat
+
+ggsave("vi_heatmap.png")
+
+
+
+
