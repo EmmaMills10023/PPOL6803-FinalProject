@@ -63,7 +63,7 @@ knn_spec <- nearest_neighbor(neighbors = tune()) |>
   set_mode("regression")
 
 # Regression tree: splits the data into groups with yes/no questions
-# questions liek "is electricity > 40%?". cost_complexity and tree_depth control how big
+# questions like "is electricity > 40%?". cost_complexity and tree_depth control how big
 # the tree can grow (too big = memorizes the training data).
 tree_spec <- decision_tree(cost_complexity = tune(), tree_depth = tune()) |>
   set_engine("rpart") |>
@@ -77,7 +77,7 @@ tree_wf  <- workflow() |> add_recipe(upz_recipe) |> add_model(tree_spec)
 
 # The values we try for each setting
 lasso_grid <- grid_regular(penalty(range = c(-3, 1)), levels = 30)
-knn_grid   <- tibble(neighbors = seq(1, 40, by = 2))
+knn_grid   <- tibble(neighbors = 1:40)
 tree_grid  <- grid_regular(cost_complexity(), tree_depth(range = c(2, 10)),
                            levels = 5)
 
@@ -125,7 +125,7 @@ collect_metrics(final_fit)   # test RMSE and R-squared
 
 #9. Is the model worse for rural upazilas?
 test_preds <- collect_predictions(final_fit) |>
-  bind_cols(upz_test |> select(upaz_code, upazila, district, rural)) |>
+  bind_cols(upz_test |> select(upaz_code, upazila, district, division, rural)) |>
   mutate(error = .pred - poverty_hcr)
 
 test_preds |>
@@ -137,3 +137,4 @@ test_preds |>
 # Save the test predictions so we can map the errors later
 write_csv(test_preds |> select(-.config),
           "data/processed/test_predictions.csv")
+
