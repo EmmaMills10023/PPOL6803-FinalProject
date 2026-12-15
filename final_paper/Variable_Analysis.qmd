@@ -19,10 +19,11 @@ The following code blocks walk through the steps taken to extract these statisti
 
 ```{r Setup for Variable Importance}
 
+library(vip)
+library(here)
 
 # Run model script
-source("04-modeling.R")
-library(vip)
+source(here::here("scripts", "04-modeling.R"))
 
 
 # Objects pulled from model R script

@@ -7,6 +7,7 @@
 #   install.packages(c("tidymodels", "glmnet", "kknn", "rpart"))
 
 #  0. Packages
+library(here)
 library(tidyverse)
 library(tidymodels)
 
@@ -14,7 +15,7 @@ set.seed(670)
 
 
 # 1. Read the clean data and add a rural/urban label
-upazilas <- read_csv("data/processed/upazila_clean.csv") |>
+upazilas <- read_csv(here::here("data", "processed", "upazila_clean.csv")) |>
   mutate(rural = if_else(rural_pop_pct > 50, "rural", "urban"))
 
 count(upazilas, rural)   # 475 rural (88%), 69 urban (12%)
@@ -136,6 +137,5 @@ test_preds |>
 # Note: the test set has only ~14 urban upazilas, so treat the urban number as rough
 
 # Save the test predictions so we can map the errors later
-write_csv(test_preds |> select(-.config),
-          "data/processed/test_predictions.csv")
+here::here("data", "processed", "test_predictions.csv")
 
