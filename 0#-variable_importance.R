@@ -141,13 +141,16 @@ vi_heat <- ggplot() +
   scale_fill_gradient(low = "white", high = "#003DA5", labels = percent) +
   scale_x_discrete(position = "top") + # Put model name at top 
   geom_text(vi_all_long, mapping = aes(x = Model, y = Variable, label =
-    if_else( # Needed to make only non-zero perentages show up
+    if_else( # Needed to make only non-zero percentages show up
       Share > 0,
       scales::percent(Share, accuracy = 1),
       ""
     )
   ), size = 3) +
-  theme(panel.grid = element_blank()) # remove gridlines
+  theme(panel.grid = element_blank()) + # remove gridlines 
+labs(
+  fill = "Share of \nImportance"
+)  
 
 vi_heat
 
