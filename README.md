@@ -19,7 +19,7 @@ This project explores the use of remotely sensed and geographic data to predict 
 
 ## Repository Structure 
 | Folder | Description |
-|---|---|
+| --- | --- |
 | `data/` | Raw and processed datasets |
 | `scripts/` | R scripts for data preparation, modeling, and evaluation |
 | `figures/` | Project visualizations |
