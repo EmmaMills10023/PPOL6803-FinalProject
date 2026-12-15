@@ -18,13 +18,11 @@ This project explores the use of remotely sensed and geographic data to predict 
 
 
 ## Repository Structure 
-| Folder | Description |
-| --- | --- |
-| `data/` | Raw and processed datasets |
-| `scripts/` | R scripts for data preparation, modeling, and evaluation |
-| `figures/` | Project visualizations |
-| `project_data_description/` | Documentation of data sources and variables |
-| `final_paper/` | Quarto source files and rendered HTML sections of the final paper |
+- `data/`: Raw and processed datasets
+- `scripts/`: R scripts for data preparation, modeling, and evaluation
+- `figures/`: Project visualizations
+- `project_data_description/`: Documentation of data sources and variables
+- `final_paper/`: Quarto source files and rendered HTML sections of the final paper
 
 ## Reproduction
 To reproduce this project, clone the repository and open the
