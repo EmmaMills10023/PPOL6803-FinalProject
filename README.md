@@ -9,6 +9,7 @@ This project explores the use of remotely sensed and geographic data to predict 
 
 ## Project Materials
 Final Paper 
+* Model-Design-Selection-Evaluation.html
 GitHub Repository 
 
 ## Repository Structure 
