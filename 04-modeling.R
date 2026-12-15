@@ -17,7 +17,7 @@ set.seed(670)
 upazilas <- read_csv("data/processed/upazila_clean.csv") |>
   mutate(rural = if_else(rural_pop_pct > 50, "rural", "urban"))
 
-count(upazilas, rural)   # 475 rural, 69 urban
+count(upazilas, rural)   # 475 rural (88%), 69 urban (12%)
 
 
 # 2. Split into training and test sets
@@ -45,7 +45,8 @@ upz_recipe <- recipe(poverty_hcr ~ ., data = upz_train) |>
   update_role(upaz_code, division, district, upazila, rural,
               new_role = "id") |>
   step_rm(ntl_2016) |>
-  step_log(ntl_2015, total_pop, pop_density, area_km2, offset = 0.01) |>
+  step_log(total_pop, pop_density, area_km2, offset = 0.01) |>
+  step_log(ntl_2015, offset = 0.00035) |>
   step_zv(all_predictors()) |>
   step_normalize(all_predictors())
 
