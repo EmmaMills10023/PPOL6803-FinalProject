@@ -8,7 +8,14 @@ baseline_preds <- upz_test %>%
   mutate(.pred = mean(upz_train$poverty_hcr))
 
 baseline_preds %>% 
-  rmse(truth = poverty_hcr, estimate = .pred)
+  rmse(truth = poverty_hcr, estimate = .pred) 
+
+test_preds %>%
+  summarise(
+    rmse = rmse_vec(poverty_hcr, .pred),
+    mae = mae_vec(poverty_hcr, .pred), 
+    rsq = rsq_vec(poverty_hcr, .pred)
+  )
 
 final_fit %>%
   collect_metrics()
