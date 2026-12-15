@@ -1,0 +1,72 @@
+---
+title: "Background and Research Question"
+author: "Paul Luu Van Lang"
+format: 
+  html:
+    embed-resources: true
+editor: visual
+---
+
+## Predicting Poverty Where Data Are Limited
+
+Poverty surveys provide important information on the economic conditions of households, but collecting this information is expensive and time-consuming. As a result, poverty estimates are not always available at the geographic level or frequency needed to understand changes in local economic conditions. National and district-level poverty estimates can also conceal substantial differences between smaller communities. This begs the question of whether alternative, more frequently collected data can be used to predict poverty in areas where household-level measurements are limited, particularly in developing countries where survey data may not be readily available or up to date.
+
+Using satellite nighttime lights offers one possible approach. Nighttime light intensity captures artificial illumination observed from space, which could reflect differences in access to electricity, population concentration, infrastructure, and economic activity. Areas with greater nighttime illumination may therefore exhibit different economic characteristics from areas with little or no artificial light. Previous research, including Jean et al. (2016), has examined the potential of satellite imagery and machine learning to estimate poverty in settings where conventional economic data are limited. However, nighttime illumination does not provide a direct measure of household welfare. Rural communities may experience high poverty rates while generating little observable nighttime light, making it difficult to distinguish between communities with different poverty levels. Moreover, high levels of illumination do not necessarily indicate that economic resources are distributed equally among households. These limitations are particularly relevant when attempting to predict poverty across smaller administrative units.
+
+## Research Question
+
+Our project examines the relationship between satellite nighttime lights and poverty across Bangladesh's approximately 540 upazilas (sub-districts). Specifically, we ask: **How well do satellite nighttime lights predict poverty across Bangladesh's roughly 540 upazilas (sub-districts)? Furthermore, does the accuracy of these predictions differ between rural and urban areas?**
+
+Bangladesh provides an interesting opportunity to examine these questions because poverty estimates are available at the upazila level, while satellite imagery provides geographic coverage of nighttime illumination. Using these datasets, we examine whether variation in nighttime lights and other demographic and geographic characteristics can help predict differences in local poverty rates. Our analysis also considers the possibility that the relationship between nighttime lights and poverty differs between rural and urban upazilas. Since urban areas generally have greater concentrations of infrastructure and artificial illumination, satellite nighttime lights may capture economic differences more effectively in urban areas than in rural communities.
+
+## Poverty Outcomes and Explanatory Variables
+
+We considered three potential measures of poverty:
+
+\- [Poverty headcount ratio]{.underline}: The percentage of the population living below the poverty line. This measures the incidence of poverty, without accounting for how far below the poverty line households fall.
+
+\- [Poverty gap (depth)]{.underline}: Measures the average shortfall from the poverty line, accounting for the extent to which individuals living in poverty fall below the threshold.
+
+\- [Poverty severity]{.underline}: Gives greater weight to larger poverty gaps, capturing differences in the severity of deprivation among individuals living below the poverty line.
+
+These measures capture different dimensions of poverty. Two upazilas may have similar poverty headcount ratios while differing substantially in the depth or severity of poverty experienced by their populations. The modeling specification for this project uses the poverty headcount ratio (*poverty_hcr*) as its dependent variable. Poverty depth and severity are additional outcomes of interest but are not estimated in the current modeling script – they offer potential future extensions of this analysis.
+
+Our explanatory variables include nighttime light intensity, total population, population density, and geographic area. These variables allow us to examine whether nighttime illumination contributes to poverty prediction alongside characteristics of the population and the geographic size of each upazila. The modeling dataset also contains additional predictors retained during preprocessing, while geographic names, identifiers, and the rural/urban classification are excluded from model estimation. We classify an upazila as rural when more than 50% of its population is rural, and urban otherwise. This classification produces 475 rural and 69 urban upazilas in the modeling dataset. We retain the classification to compare prediction errors across the two groups, instead of using it directly as a predictor.
+
+## Modeling Approach
+
+We compare three supervised machine-learning models: lasso regression, k-nearest neighbors (KNN), and a regression tree. Lasso estimates a linear relationship between poverty and the explanatory variables while penalizing coefficients that contribute little to prediction. KNN predicts poverty using observations with similar explanatory characteristics, allowing predictions to depend on the local distribution of the data rather than a single linear relationship. Regression trees divide observations into groups according to predictor thresholds, allowing the relationship between poverty and the explanatory variables to vary across different groups of upazilas. We then divide the observations into training (80%) and testing (20%) sets, stratifying by rural and urban classification so that both groups are represented in each sample. We then use five-fold cross-validation on the training observations to select model hyperparameters and compare models using root mean squared error (RMSE). The model with the lowest cross-validated RMSE is evaluated on the held-out test set. Finally, we compare prediction errors for rural and urban upazilas to examine whether the selected model performs differently across these areas.
+
+## Data Preparation – VIIRS Nighttime Lights Data
+
+For the satellite component of the project, we obtained nighttime lights imagery from the Visible Infrared Imaging Radiometer Suite (VIIRS) annual nighttime lights products provided by the Earth Observation Group at the Colorado School of Mines. The initial data included global raster files containing nighttime radiance observations for 2015 and 2016. We also obtained a 2013 VIIRS raster to examine the geographic distribution of nighttime lights in Bangladesh in an earlier period, corresponding to the time frame our poverty data was from.
+
+The global VIIRS raster files were too large to efficiently store and process alongside the rest of our project data. To reduce the amount of data required, we restricted the satellite imagery to Bangladesh using administrative boundaries from geoBoundaries. We used Bangladesh's ADM3 boundaries, representing upazilas, and processed the imagery in R with the *terra* and *sf* packages. First, we converted the upazila polygons into spatial vectors and transformed them into the coordinate reference system used by each nighttime lights raster. We then cropped the raster to the geographic extent of Bangladesh and masked the remaining cells outside the upazila boundaries. This kept the observations relevant to our analysis without requiring the full global raster for subsequent calculations. 
+
+Since our unit of analysis is the upazila rather than the individual satellite pixel, we needed to aggregate the nighttime lights observations into a single measurement for each administrative area. We used *terra::extract()* to calculate the mean nighttime radiance across the available raster cells within each upazila. Missing raster values were excluded from the calculation rather than treated as areas with zero nighttime illumination.
+
+We retained the geographic attributes associated with each upazila, including the identifiers provided by geoBoundaries, and added the corresponding observation year. This produced cleaned datasets containing one observation per upazila and year, which could be merged with the poverty and demographic data used in the modeling process. We also extracted individual raster pixel values during the exploratory analysis, retaining their geographic coordinates and radiance measurements. However, the pixel-level files were substantially larger and were not necessary for fitting models at the upazila level. We therefore committed the smaller, cleaned upazila-level datasets to our GitHub repository while retaining the original large raster files separately.
+
+## Geographic Matching and Poverty Data
+
+One of the main difficulties in preparing the poverty data was matching the geographic units between the poverty indicators and the geoBoundaries polygons. The poverty dataset identifies observations using division, district (zila), and upazila names, while the ADM3 geographic boundaries primarily provide upazila names and polygon identifiers. We initially standardized the upazila names by converting them to lowercase and removing spaces and punctuation. We then merged observations whose names appeared only once in both datasets. This avoided incorrectly assigning poverty rates to upazilas with identical names located in different districts.
+
+Our initial merge matched 501 of the 544 geographic polygons. Removing additional differences in punctuation and spacing increased the number of matches to 508. We subsequently examined the remaining unmatched names using string-distance comparisons and identified several possible differences in naming conventions, including *Golabganj/Golapganj, Saghatta/Saghata, Goalandaghat/Goalanda, and Noakhali Sadar (Sudharam)/Noakhali Sadar*. Applying these candidate corrections increased the matched observations to 512 of 544.
+
+The remaining unmatched observations consisted primarily of upazilas sharing the same name across different districts, such as Kaliganj, Daulatpur, and Kotwali. To address this limitation, we obtained ADM2 district boundaries from geoBoundaries. We then used spatial relationships between the ADM3 upazila polygons and ADM2 district polygons to identify the district containing each upazila, allowing us to match additional observations using both district and upazila names. We maintained unmatched observations instead of assigning poverty values where the geographic correspondence could not be established. This was particularly important because incorrect geographic matches would introduce measurement error into the relationship between nighttime illumination and poverty.
+
+## Exploratory Geographic Visualizations
+
+## 1 - Distribution of Nighttime Lights in Bangladesh
+
+Our first visualization examines the geographic distribution of nighttime lights across Bangladesh in 2013. Rather than mapping mean radiance at the upazila level, we used the Bangladesh-clipped VIIRS raster to preserve the spatial variation within each administrative area. We created the map using *ggplot2*, *tidyterra*, and *sf*. The raster was displayed using the *magma* color scale, with brighter colors indicating greater nighttime radiance. We also overlaid the upazila boundaries to illustrate how nighttime illumination is distributed within and across administrative units. Since a small number of extremely bright pixels could throw off the color scale, we set the upper visualization limit to the 99th percentile of observed radiance. Values above this threshold were assigned the maximum color on the scale, while the underlying radiance measurements remained unchanged. This made geographic differences in areas with lower illumination more visible.
+
+## 2 - Distribution of Poverty Across Bangladesh
+
+Our second visualization maps the geographic distribution of poverty using upazila-level poverty headcount ratios. We joined the poverty estimates to the ADM3 geographic polygons and used a choropleth map to represent differences in poverty rates across Bangladesh. We used a continuous color scale to distinguish areas with higher and lower poverty headcount ratios. Upazilas without a verified poverty estimate were assigned a grey color, allowing us to distinguish missing geographic matches from observations with low poverty rates. Unlike the nighttime lights map, which preserves individual raster pixels, the poverty map displays one aggregated value for each upazila. This difference reflects the spatial resolution of the original datasets: nighttime illumination is observed at the raster-cell level, whereas the poverty estimates are reported for administrative areas.
+
+## Relevance to the Prediction Problem
+
+The two maps provide a geographic comparison of nighttime illumination and poverty. They allow us to examine whether areas with greater nighttime brightness tend to correspond to areas with lower poverty, while also identifying regions where the relationship may be less apparent.
+
+However, visual similarities between the maps do not necessarily imply that nighttime lights can accurately predict poverty. The relationship may vary across rural and urban areas, and upazilas with similar illumination levels may have different poverty outcomes. These observations motivate our comparison of lasso, KNN, and regression-tree models. Rather than relying solely on the visual correspondence between nighttime lights and poverty, we evaluate how accurately the models predict poverty in observations withheld from training and whether their prediction errors differ between rural and urban upazilas.
