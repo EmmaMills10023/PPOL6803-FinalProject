@@ -34,4 +34,4 @@ reproduced by rendering the Quarto files in `final_paper/`.
 
 
 ## References
-* [Bibliography](https://github.com/EmmaMills10023/PPOL6803-FinalProject/blob/897eb49967bbf15ffe6874e26bb40c7f2543ae5b/final_paper/Bibliography.html)
+* [Bibliography](https://emmamills10023.github.io/PPOL6803-FinalProject/final_paper/Bibliography.html)
