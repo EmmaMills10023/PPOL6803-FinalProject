@@ -44,9 +44,9 @@ upz_folds <- vfold_cv(upz_train, v = 5, strata = poverty_hcr)
 upz_recipe <- recipe(poverty_hcr ~ ., data = upz_train) |>
   update_role(upaz_code, division, district, upazila, rural,
               new_role = "id") |>
-  step_rm(ntl_2016) |>
+  step_rm(ntl_2016, ntl_2015) |>
   step_log(total_pop, pop_density, area_km2, offset = 0.01) |>
-  step_log(ntl_2015, offset = 0.00035) |>
+  step_log(ntl_2013, offset = 0.00035) |>
   step_zv(all_predictors()) |>
   step_normalize(all_predictors())
 
