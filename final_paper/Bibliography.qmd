@@ -1,0 +1,25 @@
+---
+title: "Bibliography"
+format: html
+embed-resources: true
+---
+
+Earth Observation Group. (n.d.). Annual VIIRS nighttime lights (VNL) V2 [Data set]. Colorado School of Mines. https://eogdata.mines.edu/products/vnl/ eogdata.mines.edu
+
+Elvidge, C. D., Zhizhin, M., Ghosh, T., Hsu, F.-C., & Taneja, J. (2021). Annual time series of global VIIRS nighttime lights derived from monthly averages: 2012 to 2019. Remote Sensing, 13(5), Article 922. https://doi.org/10.3390/rs13050922 doajlib.cas.cz
+
+Kuhn, M. (n.d.). Variable importance. In The caret package. Retrieved December 15, 2026, from https://topepo.github.io/caret/variable-importance.html 
+
+Relative importance analysis in R. (2025, July 23). GeeksforGeeks. https://www.geeksforgeeks.org/r-language/relative-importance-analysis-in-r/
+
+Rudin, C. (n.d.). Variable importance [Course notes]. Duke University. https://users.cs.duke.edu/~cynthia/CourseNotes/VariableImportance.pdf 
+
+Runfola, D., Anderson, A., Baier, H., Crittenden, M., Dowker, E., Fuhrig, S., Goodman, S., Grimsley, G., Layko, R., Melville, G., Mulder, M., Oberman, R., Panganiban, J., Peck, A., Seitz, L., Shea, S., Slevin, H., Youngerman, R., & Hobbs, L. (2020). geoBoundaries: A global database of political administrative boundaries. PLOS ONE, 15(4), Article e0231866. https://doi.org/10.1371/journal.pone.0231866 ftp.fau.deaiddata
+
+Variable importance in R: Model-specific & permutation importance with vip and DALEX. (2026, July 7). Datanovia. https://www.datanovia.com/learn/machine-learning/explainability/variable-importance
+
+Williams, A. R., Stern, A., & Morrison, G. (2026, November 4). Data Science for Public Policy. Retrieved December 15, 2026, from https://awunderground.github.io/data-science-for-public-policy2/
+
+World Bank, World Food Programme, & Bangladesh Bureau of Statistics. (2010). Poverty maps of Bangladesh 2010: Technical report. World Bank. https://doi.org/10.1596/20785
+
+

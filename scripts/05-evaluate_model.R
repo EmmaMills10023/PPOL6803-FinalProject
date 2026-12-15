@@ -8,7 +8,14 @@ baseline_preds <- upz_test %>%
   mutate(.pred = mean(upz_train$poverty_hcr))
 
 baseline_preds %>% 
-  rmse(truth = poverty_hcr, estimate = .pred)
+  rmse(truth = poverty_hcr, estimate = .pred) 
+
+test_preds %>%
+  summarise(
+    rmse = rmse_vec(poverty_hcr, .pred),
+    mae = mae_vec(poverty_hcr, .pred), 
+    rsq = rsq_vec(poverty_hcr, .pred)
+  )
 
 final_fit %>%
   collect_metrics()
@@ -156,4 +163,30 @@ final_region_fit <- last_fit(final_wf, upz_region_split)
 best_name
 collect_metrics(final_region_fit)   # test RMSE and R-squared
 
+test_region_preds <- collect_predictions(final_region_fit) |>
+  bind_cols(upz_region_test |> select(upaz_code, upazila, district, division, rural)) |>
+  mutate(error = .pred - poverty_hcr)
+
+test_region_preds |>
+  group_by(division) |>
+  rmse(truth = poverty_hcr, estimate = .pred)
+
 ## RMSE is lower when we strata by region
+ggplot(test_region_preds, aes(x = poverty_hcr, y = .pred, color = division)) +
+  geom_point(alpha = 0.7, size = 2.5) +
+  geom_abline(
+    intercept = 0,
+    slope = 1,
+    linetype = "dashed",
+    color = "gray40"
+  ) +
+  coord_equal() +
+  labs(
+    title = "Observed vs. predicted poverty rates",
+    subtitle = paste("Final model:", best_name),
+    x = "Observed poverty rate (%)",
+    y = "Predicted poverty rate (%)",
+    color = "Upazila division"
+  ) +
+  theme_minimal()
+

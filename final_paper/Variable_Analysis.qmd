@@ -1,0 +1,346 @@
+---
+title: "Variable Analysis"
+author: "Warren Burroughs"
+format: html
+embed-resources: true
+warning: false
+message: false
+---
+
+# Variable Importance
+
+How important are each of the features in our models? How much unique information does each feature provide for predicting our outcome of interest? We use the variable importance package **vip** and its functions `vip()` and `vi_permute()` to answer these questions for each model. We chose to use  `vi_permute()` over the standard `vi()` function to ensure that our analysis was comparable across models; `vi()` uses model-specific metrics by default to evaluate importance, whereas `vi_permute()` allows us to choose a metric which is common for all models, namely RMSE. Not to mention, KNN models have no model-specific metrics, so we would need to use `vi_permute()` (or the arguement `method = "model"` in `vi()`) anyway. 
+
+Permutation is a method of mixing up the observations within the variable and evaluating how much predictive power is lost when we do so, and therefore how reliant our model is on a particular feature. Here, we measure loss of predictive power using RMSE, which allows us to see both the model' bias error (how far away the model's predicted value is away from the actual value) and variance error (how much the value changes with each sample of the data). In layperson's terms, a higher number means higher loss, which means the model is more reliant on that variable. 
+
+The following code blocks walk through the steps taken to extract these statistics and create visualizations using `vip()`.
+
+### Setup
+
+```{r Setup for Variable Importance}
+
+
+# Run model script
+source("04-modeling.R")
+library(vip)
+
+
+# Objects pulled from model R script
+
+model_obj_lasso <-  finalize_workflow(lasso_wf, select_best(lasso_res, metric = "rmse")) |> fit(upz_train)# HERE: fitted workflow (AKA output of fit())
+model_obj_reg_tree <-  finalize_workflow(tree_wf, select_best(tree_res, metric = "rmse")) |> fit(upz_train) # HERE: fitted workflow (AKA output of fit())
+model_obj_knn <- finalize_workflow(knn_wf, select_best(knn_res, metric = "rmse")) |> fit(upz_train)   # HERE: fitted workflow (AKA output of fit())
+n_features <- 26 # HERE: number of features to display in the plot
+
+
+# List features we actually use
+# Columns the recipe actually uses as predictors
+features <- setdiff(names(upz_train),
+                    c("poverty_hcr", # outcome
+                      "upaz_code", "division", "district", "upazila", "rural", # id role
+                      "ntl_2016")) # removed by step_rm
+
+
+```
+
+### LASSO Regression
+
+```{r LASSO}
+
+## Write function that can be pulled within the vip() function
+## This makes a predict wrapper out of the object argument in vip()
+## And then pulls the .pred variable
+## Using example from Datanovia textbook on Variable Importance
+pred_wrapper_lasso_func <- function(object, newdata){
+  predict(object, new_data = newdata)$.pred
+}
+
+lasso_vi <- vi_permute(
+  object = model_obj_lasso,
+  train = upz_test,
+  target = "poverty_hcr",
+  metric = "rmse",
+  pred_wrapper = pred_wrapper_lasso_func,
+  nsim = 25
+) |>
+filter(Variable %in% features) |> # only use variables from the model
+arrange(desc(Importance))
+  
+lasso_vi
+
+vip(
+  lasso_vi,
+  num_features = n_features,
+  geom         = "bar",
+  horizontal   = TRUE
+)
+
+
+
+```
+
+
+### Regression Tree
+
+```{r Regression Tree}
+
+# Regression Tree
+pred_wrapper_reg_tree_func <- function(object, newdata){
+  predict(object, new_data = newdata)$.pred
+}
+
+reg_tree_vi <- vi_permute(
+  object = model_obj_reg_tree,
+  train = upz_test,
+  target = "poverty_hcr",
+  metric = "rmse",
+  pred_wrapper = pred_wrapper_reg_tree_func,
+  nsim = 25
+) |>
+filter(Variable %in% features) |> # only use variables from the model
+arrange(desc(Importance))
+
+arrange(reg_tree_vi, -Importance)
+
+vip(
+  reg_tree_vi,
+  num_features = n_features,
+  geom         = "bar",
+  horizontal   = TRUE
+)
+
+
+
+```
+
+
+### KNN
+
+```{r KNN}
+
+pred_wrapper_knn_func <- function(object, newdata){
+  predict(object, new_data = newdata)$.pred
+}
+
+knn_vi <- vi_permute(
+  object = model_obj_knn,
+  train = upz_test,
+  target = "poverty_hcr",
+  metric = "rmse",
+  pred_wrapper = pred_wrapper_knn_func,
+  nsim = 25
+) |>
+filter(Variable %in% features) |> # only use variables from the model
+arrange(desc(Importance))
+
+knn_vi
+
+vip(
+  knn_vi,
+  num_features = n_features,
+  geom         = "bar",
+  horizontal   = TRUE
+)
+
+
+```
+
+
+## Comparing Across Models
+
+At first glance, the models are extemely different when it comes to which variables matter the most. To get a better idea of how, we can create visualizations that compare the variables across models. 
+
+### Binding the Data
+
+First we want to bind the seperate `vi()` output together to have a common dataframe. To make comparing the loss across models easier, we use share of loss to the model, not the absoulte loss (AKA RMSE). We also want the order to make sense in the visualizations, so we order the variables by how imporatant each are on average. 
+
+We use a bar chart to display how variable importance differs across the models, but also a heatmap to put greater emphasis on the numeric share. Both display the same information but in slightly different ways. 
+
+```{r Binding}
+
+vi_all <- bind_rows(
+  mutate(lasso_vi, Model = "Lasso"),
+  mutate(reg_tree_vi, Model = "Regression Tree"),
+  mutate(knn_vi, Model = "KNN")
+) |>
+  group_by(Model) |>
+  mutate(Share = Importance / sum(Importance)) |>
+  ungroup() |>
+  mutate(Variable = fct_reorder(Variable, Share, .fun = mean)) 
+  # Since we want to make graphs, we want a common order.
+  # fct_reorder() has Variable be ordered by their importance on average
+  # across models. 
+
+
+
+```
+
+
+### ggplot2 Columns
+
+```{r Columns}
+
+# Columns for Variable Importance
+vi_col <- ggplot() +
+  geom_col(vi_all, mapping =
+             aes(x = Share, y = Variable), fill = "#003DA5") + # from GT colors. Hoya Saxa!
+  facet_wrap(~Model) +
+  labs(
+    x = "Share of total permutation importance", 
+    y = NULL,
+    title = "Variable Importance Across Models") 
+
+vi_col
+# ggsave("vi_col.png")
+
+
+```
+
+
+### ggplot2 Heatmap
+
+```{r Heatmap}
+
+
+vi_heat <- ggplot() +
+  geom_tile(vi_all, mapping =
+              aes(fill = Share, x = Model, y = Variable)) +
+  scale_fill_gradient(low = "white", high = "#003DA5", labels = scales::percent) +
+  scale_x_discrete(position = "top") + # Put model name at top 
+  geom_text(vi_all, mapping = aes(x = Model, y = Variable, label =
+    if_else( # Needed to make only non-zero percentages show up
+      Share > 0,
+      scales::percent(Share, accuracy = 1),
+      ""
+    )
+  ), size = 3) +
+  theme(panel.grid = element_blank()) + # remove gridlines 
+labs(
+  fill = "Share of \nImportance",
+  title = "Variable Importance Across Models"
+)  
+
+vi_heat
+
+# ggsave("vi_heatmap.png")
+
+
+```
+
+We can see several trends. Firstly, KNN uses a much wider variety of the features compared to the other models, with LASSO using some but Regression Tree only using three. Given the design of these models, this makes sense. Regression Tree uses different branching paths to make predictions, and so the importance of the variables is dependent on the variables used for these branches. KNN uses the predictors to find the nearest neighbor to an observation, and so it makes sense that it uses all of the predictors to make this decision. LASSO regression allows coefficients to go to 0, and so it makes sense why it would drop certain features. 
+
+On average, the most important predictor of poverty (or lack thereof) was percentage of the upazila that has connection to electricity. We find it easy to understand why; electricity both signifies that a household has resources to be connected and accessibility to the grid, as well creates an enviornment conducive to productive activity. The intuition is similar to why our motivation for this project was nightlights; nightlights are proxy of electrification, and so can predict poverty. The fact that electricity_pct is in our dataset may explain why nightlights itself is relatively unimportant across models -- it is highly correlated with electricity_pct, and as a proxy is a less accurate predictor because it may be noisier. 
+
+
+Besides electrification, we also saw number of dependents (children and elderly) to be important to the model. When a household has more mouths to feed who contribute less to output, it may be more difficult to make ends meet. Education and sector were other important predictors of poverty. 
+
+
+
+# Nightlight Analysis
+
+To further investigate how nightlights impact our ability to predict poverty, we use ICE and PDP charts to visually show how changing the observations of the feature changes poverty predictions.
+
+The purpose of a "Individual Conditional Expectation" (ICE) Plot is to show how, for a given variable, the prediction changes when the variable's value changes. This is relevant because we are most interested in nightlights and their correlation with poverty. It shows an individual line for a sample of observations (a sample of upazilas) and changes the value for night lights with everything else unchanged (ceteris paribus). A "Partial Dependence Plot" (PDP) Plot averages all ICE curves of a ICE Plot. Here, we combine both visualizations to show generally how changing the nightlight variable changes poverty in our models. 
+
+
+### Setup
+
+```{r Setup 2}
+
+library(DALEX)
+library(DALEXtra)
+
+# (Note: Coded fitted workflow here as only best model is fitted in modeling R script)
+model_obj_lasso <- finalize_workflow(lasso_wf, select_best(lasso_res, metric = "rmse")) |> fit(upz_train) # HERE: fitted workflow
+model_obj_reg_tree <- finalize_workflow(tree_wf, select_best(tree_res, metric = "rmse")) |> fit(upz_train) # HERE: fitted workflow
+model_obj_knn <- finalize_workflow(knn_wf, select_best(knn_res, metric = "rmse")) |> fit(upz_train)  # HERE: fitted workflow
+model_data <- upz_train # HERE: dataframe used to train model
+outcome_var <- "poverty_hcr" # HERE: outcome variable name (as a string)
+nl_var <- "ntl_2015" # HERE: nightlights variable name (as a string)
+n_obs <- 100 # number of observations to sample for ICE plots
+n_grid <- 30 # number of grid points for PDP plots
+
+
+set.seed(12142026)
+
+```
+
+
+### ICE and PDP Plot
+
+```{r ICE and PDP Plot}
+
+
+# Code inspired by Chapter 22 of Data Science for Public Policy by Williams, Stern, and Morrison (2026)
+
+# Create a DALEX explainer object
+var_analysis <- function(model_obj, model_name) {
+  explainer <- explain_tidymodels(
+    model = model_obj,
+    data = model_data |>
+      select(-all_of(outcome_var)), # using -all_of() because outcome_var is a string
+    y = model_data[[outcome_var]], # similarly, using [[ ]] to get column by the assigned string name
+    label = model_name
+  )
+  
+  # ICE
+  ice_data <- predict_profile(
+    explainer,
+    new_observation = slice_sample(model_data, n = n_obs),
+    variables = nl_var
+  )
+  
+  # PDP
+  pdp_data <- model_profile(
+    explainer,
+    N = n_obs,
+    variables = nl_var,
+    grid_points = n_grid
+  )
+  
+  # PDP + ICE
+  ggplot() +
+    geom_line(
+      data = as.data.frame(ice_data), 
+      aes(x = .data[[nl_var]], # using this because nl_var is a string
+      y = `_yhat_`, 
+      group = `_ids_`), 
+      alpha = 0.4, color = "gray50") +
+    geom_line(
+      data = pdp_data$agr_profiles, # pdp_data is a list, and agr_profiles gives us the PDP line
+      aes(x = `_x_`, 
+      y = `_yhat_`), 
+      color = "blue", 
+      linewidth = 1) +
+    scale_x_log10() +
+    labs(
+      title = paste("PDP + ICE Plot:", model_name), 
+      subtitle = "Individual profiles in gray, average profile in blue",
+      x = "Nightlights (log scale)", 
+      y = "Predicted Poverty Rate")
+}
+
+var_analysis(model_obj_lasso, "Lasso")
+# ggsave("LASSO PDP + ICE Plot.png")
+
+var_analysis(model_obj_reg_tree, "Regression Tree") # 4 leafs in regression tree, so 4 ICE lines
+# ggsave("REG TREE PDP + ICE Plot.png")
+
+var_analysis(model_obj_knn, "KNN")
+# ggsave("KNN PDP + ICE Plot.png")
+
+
+
+
+```
+
+
+We use a log scale of nightlights in these charts as that is the functional form in the model. We can see among every model that a percent increase in the amount of nightlights in an error, all else equal, is associated with a very small decrease to no change in the predicted poverty rate. In fact, for the KNN model, some ICE lines show a positive increase in the predicted poverty rate when nightlights increase. This is likely noise, since, as mentioned in the earlier discussion on variable importance, nightlights play a very small role in predicting poverty rates. 
+
+Another thing to note is that the shape of the PDP line and ICE lines differs by model. The LASSO regression is for the most part shows a linear decrease in poverty rates as nightlights increase. The Regression Tree only has 4 ICE lines, representative of the 4 leaves of the tree. The KNN ICE lines are the most diverse, with many sporadically increasing and decreasing. This is emblematic of how each model uses the feature differently. 
+
+
+
+
+
+
