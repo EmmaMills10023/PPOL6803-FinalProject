@@ -37,7 +37,7 @@ pred_wrapper_lasso_func <- function(object, newdata){
 
 lasso_vi <- vi_permute(
   object = model_obj_lasso,
-  train = upz_train,
+  train = upz_test,
   target = "poverty_hcr",
   metric = "rmse",
   pred_wrapper = pred_wrapper_lasso_func,
@@ -62,7 +62,7 @@ pred_wrapper_reg_tree_func <- function(object, newdata){
 
 reg_tree_vi <- vi_permute(
   object = model_obj_reg_tree,
-  train = upz_train,
+  train = upz_test,
   target = "poverty_hcr",
   metric = "rmse",
   pred_wrapper = pred_wrapper_reg_tree_func,
@@ -87,7 +87,7 @@ pred_wrapper_knn_func <- function(object, newdata){
 
 knn_vi <- vi_permute(
   object = model_obj_knn,
-  train = upz_train,
+  train = upz_test,
   target = "poverty_hcr",
   metric = "rmse",
   pred_wrapper = pred_wrapper_knn_func,

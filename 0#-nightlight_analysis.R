@@ -1,6 +1,6 @@
 # Doing Variable Analysis
 
-install.packages(c("DALEX", "DALEXtra"))  # run once if not installed
+# install.packages(c("DALEX", "DALEXtra"))
 library(tidymodels)
 library(DALEX)
 library(DALEXtra)
@@ -18,6 +18,7 @@ n_obs <- 100 # number of observations to sample for ICE plots
 n_grid <- 30 # number of grid points for PDP plots
 #================
 
+set.seed(12142026)
 
 # Question: How important is nightlights to our model?
 
