@@ -1,6 +1,7 @@
 ---
 title: "Model Design, Selection, and Evaluation"
 format: html
+embed-resources: true
 editor: visual
 ---
 
