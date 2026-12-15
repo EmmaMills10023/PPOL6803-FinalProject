@@ -1,6 +1,7 @@
 ---
 title: "Bibliography"
 format: html
+embed-resources: true
 ---
 
 Earth Observation Group. (n.d.). Annual VIIRS nighttime lights (VNL) V2 [Data set]. Colorado School of Mines. https://eogdata.mines.edu/products/vnl/ eogdata.mines.edu
