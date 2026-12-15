@@ -33,6 +33,12 @@ These measures capture different dimensions of poverty. Two upazilas may have si
 
 Our explanatory variables include nighttime light intensity, total population, population density, and geographic area. These variables allow us to examine whether nighttime illumination contributes to poverty prediction alongside characteristics of the population and the geographic size of each upazila. The modeling dataset also contains additional predictors retained during preprocessing, while geographic names, identifiers, and the rural/urban classification are excluded from model estimation. We classify an upazila as rural when more than 50% of its population is rural, and urban otherwise. This classification produces 475 rural and 69 urban upazilas in the modeling dataset. We retain the classification to compare prediction errors across the two groups, instead of using it directly as a predictor.
 
+## Correlation Between Nighttime Lights and Poverty
+
+To examine whether nighttime illumination is associated with poverty, we calculated Pearson and Spearman correlation coefficients between mean nighttime radiance and poverty headcount ratios across 540 upazilas in Bangladesh. The Pearson correlation using radiance was −0.472, while the Spearman correlation was −0.464. Both coefficients indicate a moderate negative association, suggesting that upazilas with higher nighttime illumination tend to exhibit lower poverty rates.
+
+Since nighttime radiance is highly skewed, we also calculated the Pearson correlation after applying a logarithmic transformation with an offset of 0.01 to accommodate observations with zero radiance. The correlation increased in magnitude to −0.532 (p \< 0.001), compared with −0.472 for the original radiance measurements. This suggests that log-transformed nighttime radiance has a stronger linear association with poverty headcount ratios. Nevertheless, considerable variation in poverty remains unexplained, which is why we opt to use additional demographic and geographic predictors in the subsequent machine-learning analysis.
+
 ## Modeling Approach
 
 We compare three supervised machine-learning models: lasso regression, k-nearest neighbors (KNN), and a regression tree. Lasso estimates a linear relationship between poverty and the explanatory variables while penalizing coefficients that contribute little to prediction. KNN predicts poverty using observations with similar explanatory characteristics, allowing predictions to depend on the local distribution of the data rather than a single linear relationship. Regression trees divide observations into groups according to predictor thresholds, allowing the relationship between poverty and the explanatory variables to vary across different groups of upazilas. We then divide the observations into training (80%) and testing (20%) sets, stratifying by rural and urban classification so that both groups are represented in each sample. We then use five-fold cross-validation on the training observations to select model hyperparameters and compare models using root mean squared error (RMSE). The model with the lowest cross-validated RMSE is evaluated on the held-out test set. Finally, we compare prediction errors for rural and urban upazilas to examine whether the selected model performs differently across these areas.
@@ -61,9 +67,337 @@ The remaining unmatched observations consisted primarily of upazilas sharing the
 
 Our first visualization examines the geographic distribution of nighttime lights across Bangladesh in 2013. Rather than mapping mean radiance at the upazila level, we used the Bangladesh-clipped VIIRS raster to preserve the spatial variation within each administrative area. We created the map using *ggplot2*, *tidyterra*, and *sf*. The raster was displayed using the *magma* color scale, with brighter colors indicating greater nighttime radiance. We also overlaid the upazila boundaries to illustrate how nighttime illumination is distributed within and across administrative units. Since a small number of extremely bright pixels could throw off the color scale, we set the upper visualization limit to the 99th percentile of observed radiance. Values above this threshold were assigned the maximum color on the scale, while the underlying radiance measurements remained unchanged. This made geographic differences in areas with lower illumination more visible.
 
+```{r}
+#| echo: false
+#| warning: false
+#| message: false
+
+library(terra)
+library(sf)
+library(ggplot2)
+library(dplyr)
+library(readr)
+library(tidyterra)
+library(viridis)
+library(scales)
+library(stringr)
+
+
+# MAP 1: BANGLADESH NIGHTTIME LIGHTS (2013)
+
+project_dir <- "/Users/paulluuvanlang/intro_to_data_science_fall2026/assignments/final_project"
+
+# GitHub repository
+github_url <- "https://raw.githubusercontent.com/EmmaMills10023/PPOL6803-FinalProject/main/"
+
+# Nightlights TIFF remains on local computer because files are large
+viirs_file <- file.path(
+  project_dir,
+  "data/VIIRS/viirs2013.tif"
+)
+
+# Geographic boundaries
+# ADM3 boundaries stored locally
+boundaries_file <- file.path(
+  project_dir,
+  "data/geoBoundaries-BGD-ADM3-all",
+  "geoBoundaries-BGD-ADM3_simplified.geojson"
+)
+
+stopifnot(file.exists(boundaries_file))
+
+# Download GitHub files to temporary locations
+# sf reads the downloaded GeoJSON files
+download_github <- function(url, extension) {
+  destination <- tempfile(fileext = extension)
+  download.file(url, destination, mode = "wb", quiet = TRUE)
+  destination
+}
+
+# Loading raster and Bangladesh boundaries
+
+ntl_2013 <- rast(viirs_file)
+
+upazilas <- st_read(boundaries_file)
+
+# Ensuring the TIFF has one radiance band
+stopifnot(nlyr(ntl_2013) == 1)
+
+# Converting polygons and aligning CRS
+
+upazilas_vect <- project(
+  vect(upazilas),
+  crs(ntl_2013)
+)
+
+# Cropping and masking nighttime lights to Bangladesh
+
+ntl_2013_bd <- crop(
+  ntl_2013,
+  upazilas_vect
+)
+
+ntl_2013_bd <- mask(
+  ntl_2013_bd,
+  upazilas_vect
+)
+
+names(ntl_2013_bd) <- "radiance"
+
+# Calculating 99th percentile of radiance across raster's pixels, and setting
+# display maximum at the 99th percentile so that really bright
+# pixels from overwhelming the color scale.
+
+radiance_max <- terra::global(
+  ntl_2013_bd,
+  fun = function(x, ...) {
+    quantile(x, probs = 0.99, na.rm = TRUE)
+  }
+)[1, 1]
+
+radiance_max <- as.numeric(radiance_max)
+
+print(radiance_max)
+
+# Nighttime lights map
+
+map_ntl_2013 <- ggplot() +
+  tidyterra::geom_spatraster(
+    data = ntl_2013_bd,
+    maxcell = 500000
+  ) +
+  geom_sf(
+    data = upazilas,
+    fill = NA,
+    color = "grey75",
+    linewidth = 0.08
+  ) +
+  scale_fill_viridis_c(
+    option = "magma",
+    limits = c(0, radiance_max),
+    oob = scales::squish,
+    na.value = "transparent",
+    name = "Radiance\n(nW/cm²/sr)"
+  ) +
+  coord_sf(datum = NA) +
+  labs(
+    title = "Nighttime Lights in Bangladesh",
+    subtitle = "VIIRS Nighttime Lights, 2013",
+    caption = "Source: Earth Observation Group"
+  ) +
+  theme_void()
+
+print(map_ntl_2013)
+```
+
 ## 2 - Distribution of Poverty Across Bangladesh
 
 Our second visualization maps the geographic distribution of poverty using upazila-level poverty headcount ratios. We joined the poverty estimates to the ADM3 geographic polygons and used a choropleth map to represent differences in poverty rates across Bangladesh. We used a continuous color scale to distinguish areas with higher and lower poverty headcount ratios. Upazilas without a verified poverty estimate were assigned a grey color, allowing us to distinguish missing geographic matches from observations with low poverty rates. Unlike the nighttime lights map, which preserves individual raster pixels, the poverty map displays one aggregated value for each upazila. This difference reflects the spatial resolution of the original datasets: nighttime illumination is observed at the raster-cell level, whereas the poverty estimates are reported for administrative areas.
+
+```{r}
+#| echo: false
+#| warning: false
+#| message: false
+
+# POVERTY MAP — BANGLADESH, 2013
+# ADM2 + ADM3 geographic matching
+
+library(readxl)
+library(sf)
+library(dplyr)
+library(stringr)
+library(ggplot2)
+library(viridis)
+
+# Poverty dataset from GitHub
+poverty_file <- paste0(
+  github_url,
+  "data/raw/Poverty%20Data/poverty_upazila_indicators.xlsx"
+)
+
+# ADM3 boundaries stored locally
+adm3_file <- file.path(
+  project_dir,
+  "data/geoBoundaries-BGD-ADM3-all",
+  "geoBoundaries-BGD-ADM3_simplified.geojson"
+)
+
+# ADM2 boundaries stored locally
+adm2_file <- file.path(
+  project_dir,
+  "data/geoBoundaries-BGD-ADM2-all",
+  "geoBoundaries-BGD-ADM2_simplified.geojson"
+)
+
+# Download only the poverty dataset
+poverty_file <- download_github(poverty_file, ".xlsx")
+
+# Verify local geographic files exist
+stopifnot(
+  file.exists(adm3_file),
+  file.exists(adm2_file)
+)
+
+# Load data
+poverty <- read_excel(poverty_file)
+upazilas <- st_read(adm3_file, quiet = TRUE)
+districts <- st_read(adm2_file, quiet = TRUE)
+
+# Standardizing names
+clean_name <- function(x) {
+  str_replace_all(str_to_lower(x), "[^a-z0-9]", "")
+}
+
+# Known candidate naming corrections
+name_corrections <- c(
+  "goalandaghat" = "goalanda",
+  "golabganj" = "golapganj",
+  "noakhalisadarsudharam" = "noakhalisadar",
+  "saghatta" = "saghata"
+)
+
+# Preparing poverty data
+poverty_clean <- poverty |>
+  transmute(
+    name_clean = clean_name(`Upazila Name`),
+    district_clean = clean_name(`Zila Name`),
+    poverty_rate = as.numeric(`Poverty headcount ratio (%)`)
+  )
+
+# Preparing upazila boundaries
+upazilas <- upazilas |>
+  mutate(
+    polygon_id = row_number(),
+    name_clean = recode(
+      clean_name(shapeName),
+      !!!name_corrections
+    )
+  )
+
+# Assigning each upazila to its district (using ADM2)
+districts <- districts |>
+  select(district_name = shapeName)
+
+# Interior points, created in projected coordinates
+upazila_points <- upazilas |>
+  st_transform(3857) |>
+  st_point_on_surface() |>
+  st_transform(st_crs(districts))
+
+# Spatially identifying each upazila's district
+district_matches <- st_join(
+  upazila_points,
+  districts,
+  join = st_within
+)
+
+# Verifying polygon-district matches
+stopifnot(nrow(district_matches) == nrow(upazilas))
+
+upazilas <- upazilas |>
+  mutate(
+    district_clean = clean_name(district_matches$district_name)
+  )
+
+cat(
+  "Missing district assignments:",
+  sum(is.na(upazilas$district_clean)), "\n"
+)
+
+# Matching upazilas with unique names first
+
+unique_names <- upazilas |>
+  st_drop_geometry() |>
+  count(name_clean) |>
+  filter(n == 1) |>
+  pull(name_clean)
+
+poverty_unique <- poverty_clean |>
+  add_count(name_clean) |>
+  filter(n == 1, name_clean %in% unique_names) |>
+  select(name_clean, poverty_rate)
+
+poverty_map_data <- upazilas |>
+  left_join(
+    poverty_unique,
+    by = "name_clean",
+    relationship = "many-to-one"
+  )
+
+# Matching remaining upazilas using both district & name
+
+# Ensuring there is only one of every poverty district/upazila pair
+duplicate_pairs <- poverty_clean |>
+  count(district_clean, name_clean) |>
+  filter(n > 1)
+
+if (nrow(duplicate_pairs) > 0) {
+  print(duplicate_pairs)
+  stop("Duplicate district-upazila combinations in poverty data.")
+}
+
+poverty_map_data <- poverty_map_data |>
+  left_join(
+    poverty_clean |>
+      rename(poverty_rate_district = poverty_rate),
+    by = c("district_clean", "name_clean"),
+    relationship = "many-to-one"
+  ) |>
+  mutate(
+    poverty_rate = coalesce(
+      poverty_rate,
+      poverty_rate_district
+    )
+  ) |>
+  select(-poverty_rate_district)
+
+# Check of matching results
+
+matched <- sum(!is.na(poverty_map_data$poverty_rate))
+unmatched <- sum(is.na(poverty_map_data$poverty_rate))
+total <- nrow(poverty_map_data)
+
+cat("Total upazilas:", total, "\n")
+cat("Matched:", matched, "\n")
+cat("Unmatched:", unmatched, "\n")
+cat("Match rate:", round(100 * matched / total, 1), "%\n")
+
+stopifnot(total == nrow(upazilas))
+
+# Remaining unmatched names
+poverty_map_data |>
+  st_drop_geometry() |>
+  filter(is.na(poverty_rate)) |>
+  select(shapeName, district_clean) |>
+  print()
+
+# Poverty map
+
+map_poverty_2013 <- ggplot(poverty_map_data) +
+  geom_sf(
+    aes(fill = poverty_rate),
+    color = "white",
+    linewidth = 0.08
+  ) +
+  scale_fill_viridis_c(
+    option = "magma",
+    direction = -1,
+    na.value = "grey85",
+    name = "Poverty rate (%)"
+  ) +
+  coord_sf(datum = NA) +
+  labs(
+    title = "Poverty Distribution in Bangladesh",
+    subtitle = "Upazila-level poverty rates, 2013",
+    caption = paste0(
+      "Source: Poverty indicators and geoBoundaries | ",
+      unmatched, " of ", total, " upazilas unmatched (grey)"
+    )
+  ) +
+  theme_void(base_size = 13)
+
+print(map_poverty_2013)
+```
 
 ## Relevance to the Prediction Problem
 
