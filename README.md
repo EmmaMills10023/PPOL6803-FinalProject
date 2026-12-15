@@ -9,9 +9,10 @@ This project explores the use of remotely sensed and geographic data to predict 
 
 ## Project Materials
 #### Final Paper 
-* [Background and Research Question](https://github.com/EmmaMills10023/PPOL6803-FinalProject/blob/9e8d3771604b07a279171415763b50934dd3e600/final_paper/Background%20and%20Research%20Question.html)
-* [Model Design, Selection, and Evaluation](https://github.com/EmmaMills10023/PPOL6803-FinalProject/blob/2b1f7ffc4d8a534f2d83ca481f2fa700dee179b5/final_paper/Model-Design-Selection-Evaluation.html)
-* [Variable Analysis](https://github.com/EmmaMills10023/PPOL6803-FinalProject/blob/8292233a53839aaeb0536a67409833e7dc9f346a/final_paper/Variable_Analysis.html)
+* [Background and Research Question](https://emmamills10023.github.io/PPOL6803-FinalProject/final_paper/Background%20and%20Research%20Question.html)
+* [Model Design, Selection, and Evaluation](https://emmamills10023.github.io/PPOL6803-FinalProject/final_paper/Model-Design-Selection-Evaluation.html)
+* [Variable Analysis](https://emmamills10023.github.io/PPOL6803-FinalProject/final_paper/Variable_Analysis.html)
+* [Bibliography](https://emmamills10023.github.io/PPOL6803-FinalProject/final_paper/Bibliography.html)
 
 #### [GitHub Repository](https://github.com/EmmaMills10023/PPOL6803-FinalProject)
 
@@ -23,6 +24,16 @@ This project explores the use of remotely sensed and geographic data to predict 
 | `scripts/` | R scripts for data preparation, modeling, and evaluation |
 | `figures/` | Project visualizations |
 | `project_data_description/` | Documentation of data sources and variables |
+| `final_paper/` | Quarto source files and rendered HTML sections of the final paper |
+
+## Reproduction
+To reproduce this project, clone the repository and open the
+RStudio project file. Install the required R packages and
+run the scripts in the `scripts/` folder in sequential order.
+Data sources and variable descriptions are documented in the
+`project_data_description/` folder. The final paper can be
+reproduced by rendering the Quarto files in `final_paper/`.
+
 
 ## References
 * [Bibliography](https://github.com/EmmaMills10023/PPOL6803-FinalProject/blob/897eb49967bbf15ffe6874e26bb40c7f2543ae5b/final_paper/Bibliography.html)
