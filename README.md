@@ -9,7 +9,8 @@ This project explores the use of remotely sensed and geographic data to predict 
 
 ## Project Materials
 Final Paper 
-* Model-Design-Selection-Evaluation.html
+* [Model-Design-Selection-Evaluation.html](https://github.com/EmmaMills10023/PPOL6803-FinalProject/blob/2b1f7ffc4d8a534f2d83ca481f2fa700dee179b5/Model-Design-Selection-Evaluation.html)
+
 GitHub Repository 
 
 ## Repository Structure 
