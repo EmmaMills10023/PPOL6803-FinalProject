@@ -8,13 +8,12 @@ Authors: Warren Burroughs, Emma Mills, Maimoonah Mohsin, and Paul Luu Van Lang
 This project explores the use of remotely sensed and geographic data to predict poverty rates at the upazila level in Bangladesh. We compare machine learning models, assess predictive performance, examine variable importance, and evaluate variation in model performance across poverty levels and geographic regions.
 
 ## Project Materials
-Final Paper 
--
+#### Final Paper 
 * [Model Design, Selection, and Evaluation](https://github.com/EmmaMills10023/PPOL6803-FinalProject/blob/2b1f7ffc4d8a534f2d83ca481f2fa700dee179b5/final_paper/Model-Design-Selection-Evaluation.html)
 * [Variable Analysis](https://github.com/EmmaMills10023/PPOL6803-FinalProject/blob/8292233a53839aaeb0536a67409833e7dc9f346a/final_paper/Variable_Analysis.html)
 
-[GitHub Repository](https://github.com/EmmaMills10023/PPOL6803-FinalProject)
--
+#### [GitHub Repository](https://github.com/EmmaMills10023/PPOL6803-FinalProject)
+
 
 ## Repository Structure 
 | Folder | Description |
