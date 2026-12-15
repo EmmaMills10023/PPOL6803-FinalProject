@@ -1,0 +1,681 @@
+<!DOCTYPE html>
+<html xmlns="http://www.w3.org/1999/xhtml" lang="en" xml:lang="en"><head>
+
+<meta charset="utf-8">
+<meta name="generator" content="quarto-1.10.19">
+
+<meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=yes">
+
+
+<title>Model Design, Selection, and Evaluation</title>
+<style>
+/* Default styles provided by pandoc.
+** See https://pandoc.org/MANUAL.html#variables-for-html for config info.
+*/
+span.smallcaps{font-variant: small-caps;}
+div.columns{display: flex; gap: 1.5em;}
+div.column{flex: auto;}
+@media screen {
+div.columns{gap: min(4vw, 1.5em);}
+div.column{overflow-x: auto;}
+}
+div.hanging-indent{margin-left: 1.5em; text-indent: -1.5em;}
+ul.task-list{list-style: none;}
+ul.task-list li input[type="checkbox"] {
+  width: 0.8em;
+  margin: 0 0.8em 0.2em -1em; /* quarto-specific, see https://github.com/quarto-dev/quarto-cli/issues/4556 */ 
+  vertical-align: middle;
+}
+</style>
+
+
+<script src="Model-Design-Selection-Evaluation_files/libs/clipboard/clipboard.min.js"></script>
+<script src="Model-Design-Selection-Evaluation_files/libs/quarto-html/quarto.js" type="module"></script>
+<script src="Model-Design-Selection-Evaluation_files/libs/quarto-html/tabsets/tabsets.js" type="module"></script>
+<script src="Model-Design-Selection-Evaluation_files/libs/quarto-html/popper.min.js"></script>
+<script src="Model-Design-Selection-Evaluation_files/libs/quarto-html/tippy.umd.min.js"></script>
+<script src="Model-Design-Selection-Evaluation_files/libs/quarto-html/anchor.min.js"></script>
+<link href="Model-Design-Selection-Evaluation_files/libs/quarto-html/tippy.css" rel="stylesheet">
+<link href="Model-Design-Selection-Evaluation_files/libs/quarto-html/quarto-syntax-highlighting-bf27225e3a48a9273f3daa8f8e829971.css" rel="stylesheet" id="quarto-text-highlighting-styles">
+<script src="Model-Design-Selection-Evaluation_files/libs/bootstrap/bootstrap.min.js"></script>
+<link href="Model-Design-Selection-Evaluation_files/libs/bootstrap/bootstrap-icons.css" rel="stylesheet">
+<link href="Model-Design-Selection-Evaluation_files/libs/bootstrap/bootstrap-917079515d91bccb85b543faf8aa8bb6.min.css" rel="stylesheet" append-hash="true" id="quarto-bootstrap" data-mode="light">
+
+
+</head>
+
+<body class="fullcontent quarto-light">
+
+<div id="quarto-content" class="page-columns page-rows-contents page-layout-article">
+
+<main class="content" id="quarto-document-content">
+
+<header id="title-block-header" class="quarto-title-block default">
+<div class="quarto-title">
+<h1 class="title">Model Design, Selection, and Evaluation</h1>
+</div>
+
+
+
+<div class="quarto-title-meta">
+
+    
+  
+    
+  </div>
+  
+
+
+</header>
+
+
+<section id="model-design" class="level1">
+<h1>Model Design</h1>
+<section id="data" class="level3">
+<h3 class="anchored" data-anchor-id="data">Data</h3>
+<p>We combined three datasets. The World Bank 2010 Bangladesh poverty map gives our target, the poverty headcount ratio (the share of people below the poverty line) for each upazila, along with indicators from the 2011 census. VIIRS satellite nightlights give each upazila’s average brightness at night. The nightlights file identifies upazilas only by ID number, so we used geoBoundaries upazila shapes to link the two. We matched each ID to its geoBoundaries shape, then matched each shape to the World Bank upazila that contains it. Matching by location avoided spelling differences and repeated upazila names. All 544 upazilas matched one to one, with no missing values.</p>
+</section>
+<section id="features" class="level3">
+<h3 class="anchored" data-anchor-id="features">Features</h3>
+<p>We use 2013 nightlights, the closest year to the 2010 poverty data, since VIIRS begins in 2012. We dropped variables that are versions of the target: the extreme poverty rate, the number of poor people, and the share in the national bottom 40% (correlation 0.97 with poverty). We also dropped the other nightlight years, which nearly duplicate each other. That leaves 26 features: nightlights, total population, area, population density, and census percentages on electricity, sanitation, drinking water, literacy and schooling, employment by sector, child nutrition, age groups and rural population share.</p>
+</section>
+<section id="traintest-split" class="level3">
+<h3 class="anchored" data-anchor-id="traintest-split">Train/test split</h3>
+<p>We held out 20% of upazilas as a test set and did not use it until the final evaluation. The split was stratified by rural/urban status (urban means 50% or less of the population is rural), so both sets are about 13% urban. This keeps enough urban upazilas in the test set to compare errors later. ### Preprocessing Nightlights, population, density and area are highly skewed: a few city upazilas such as central Dhaka have extreme values. We log-transformed these four variables so those cities do not dominate. Because some upazilas have zero measured light, we added a small offset before taking the log: 0.00035 for nightlights (half the smallest non-zero value) and 0.01 for the others. We then standardized every feature to mean 0 and standard deviation 1. Without this, features measured in large units, like population, would dominate KNN’s similarity measure and the lasso penalty.</p>
+</section>
+</section>
+<section id="model-selection" class="level1">
+<h1>Model Selection</h1>
+<p>We compared three models using 5-fold cross-validation on the training set only, with folds stratified by poverty rate. Lasso fits one linear equation and shrinks unhelpful features to zero; we tuned its penalty. KNN predicts an upazila’s poverty rate as the average of its most similar upazilas; we tuned the number of neighbors. A regression tree splits upazilas into groups with yes/no questions about the features; we tuned its depth and cost complexity. KNN with 11 neighbors had the lowest cross-validation error, an RMSE of 10.0 percentage points, compared with 11.3 for lasso and 11.8 for the tree. Rerunning the models with 2015 nightlights gave nearly the same result (KNN RMSE 10.1, again with 11 neighbors), so the choice of nightlight year does not drive the result. KNN is our final model; its test-set accuracy and rural/urban errors follow in the next section.</p>
+</section>
+<section id="model-evaluation" class="level1">
+<h1>Model Evaluation</h1>
+<section id="overall-model-performance" class="level3">
+<h3 class="anchored" data-anchor-id="overall-model-performance">Overall Model Performance</h3>
+<p>After selecting K-nearest neighbors (KNN) as our final model based on its cross-validation performance, we evaluated its predictive accuracy using the reserved testing data. To contextualize the model’s performance, we constructed a baseline model that predicted the mean poverty rate of the training data for every upazila in the testing set. Therefore, the baseline prediction is simply the average poverty rate, which produces a root mean square error (RMSE) of 15.5 percentage points, compared to 10.2 percentage points for the KNN model, representing a 34% reduction in RMSE. This suggests that incorporating nighttime light and other upazila-level characteristics improves our ability to predict poverty rates relative to simply using the average poverty rate. The final model had a mean absolute error (MAE) of 8.01 and an R-squared value of 0.579.</p>
+</section>
+<section id="variation-in-model-performance" class="level3">
+<h3 class="anchored" data-anchor-id="variation-in-model-performance">Variation in Model Performance</h3>
+<p>In addition to measures of the model’s overall performance, we wanted to evaluate how the model performed across different types of upazilas. Given the potential use of this model to inform the geographic targeting of poverty reduction efforts, it is particularly important to understand whether the model performs well in areas with greater need, such as rural and historically higher-poverty upazilas. Nighttime light intensity may reflect economic activity differently in urban versus rural upazilas due to differences in industry, population density, and access to electricity. As hypothesized, the model’s predictions are better for urban upazilas than rural upazilas, with RMSEs of 7.93 and 10.5, respectively. As shown in the figure below, the model tends to overpredict poverty rates for urban areas with more variation in predictions for rural upazilas.</p>
+<div class="cell">
+<div class="cell-output-display">
+<div>
+<figure class="figure">
+<p><img src="Model-Design-Selection-Evaluation_files/figure-html/unnamed-chunk-2-1.png" class="img-fluid figure-img" width="672"></p>
+</figure>
+</div>
+</div>
+</div>
+<p>Another important consideration of our model is variation in predictive accuracy by historical levels of poverty. To evaluate the model’s performance for upazilas with different levels of poverty, we break the upazilas in the testing set into four poverty quartiles and calculate the RMSE, MAE, and average prediction error for each quartile. As shown in the table below, the model is strongest for upazilas in the middle 50% and weakest for the upazilas with the highest levels of poverty. The average error of -11 percentage points for high-poverty upazilas is an important limitation of the model, as systematically underestimating poverty in the highest-poverty upazilas could result in resources being directed away from the areas with the greatest need.</p>
+<table class="caption-top table">
+<colgroup>
+<col style="width: 23%">
+<col style="width: 5%">
+<col style="width: 16%">
+<col style="width: 20%">
+<col style="width: 9%">
+<col style="width: 9%">
+<col style="width: 15%">
+</colgroup>
+<thead>
+<tr class="header">
+<th style="text-align: right;">Poverty Quartile</th>
+<th style="text-align: right;">n</th>
+<th style="text-align: right;">Actual Mean</th>
+<th style="text-align: right;">Predicted Mean</th>
+<th style="text-align: right;">RMSE</th>
+<th style="text-align: right;">MAE</th>
+<th style="text-align: right;">Mean Error</th>
+</tr>
+</thead>
+<tbody>
+<tr class="odd">
+<td style="text-align: right;">1</td>
+<td style="text-align: right;">28</td>
+<td style="text-align: right;">10.8</td>
+<td style="text-align: right;">18.6</td>
+<td style="text-align: right;">10.30</td>
+<td style="text-align: right;">7.83</td>
+<td style="text-align: right;">7.78</td>
+</tr>
+<tr class="even">
+<td style="text-align: right;">2</td>
+<td style="text-align: right;">27</td>
+<td style="text-align: right;">24.7</td>
+<td style="text-align: right;">28.4</td>
+<td style="text-align: right;">9.52</td>
+<td style="text-align: right;">7.25</td>
+<td style="text-align: right;">3.66</td>
+</tr>
+<tr class="odd">
+<td style="text-align: right;">3</td>
+<td style="text-align: right;">27</td>
+<td style="text-align: right;">36.0</td>
+<td style="text-align: right;">32.2</td>
+<td style="text-align: right;">7.06</td>
+<td style="text-align: right;">5.93</td>
+<td style="text-align: right;">-3.79</td>
+</tr>
+<tr class="even">
+<td style="text-align: right;">4</td>
+<td style="text-align: right;">27</td>
+<td style="text-align: right;">50.3</td>
+<td style="text-align: right;">39.3</td>
+<td style="text-align: right;">12.90</td>
+<td style="text-align: right;">11.00</td>
+<td style="text-align: right;">-11.00</td>
+</tr>
+</tbody>
+</table>
+</section>
+<section id="geographic-considerations-and-limitations" class="level3">
+<h3 class="anchored" data-anchor-id="geographic-considerations-and-limitations">Geographic Considerations and Limitations</h3>
+<p>Another potential limitation of our modeling approach is the geographic relationship between observations. Nearby upazilas may share similar economic, demographic, and infrastructural characteristics. As a result, randomly assigning upazilas to training and testing sets may produce overly optimistic estimates of model performance, particularly if the model is later used to predict poverty in geographic areas that are not well represented in the training data. To explore this relationship, we first calculated the RMSE separately for each of Bangladesh’s administrative divisions. Model performance varied across divisions, with RMSEs ranging from 8.68 in the most populous division, Dhaka, to 11.5 in Rangpur.</p>
+<table class="caption-top table">
+<colgroup>
+<col style="width: 16%">
+<col style="width: 5%">
+<col style="width: 18%">
+<col style="width: 22%">
+<col style="width: 9%">
+<col style="width: 9%">
+<col style="width: 16%">
+</colgroup>
+<thead>
+<tr class="header">
+<th style="text-align: left;">Division</th>
+<th style="text-align: right;">n</th>
+<th style="text-align: right;">Actual Mean</th>
+<th style="text-align: right;">Predicted Mean</th>
+<th style="text-align: right;">RMSE</th>
+<th style="text-align: right;">MAE</th>
+<th style="text-align: right;">Mean Error</th>
+</tr>
+</thead>
+<tbody>
+<tr class="odd">
+<td style="text-align: left;">Barisal</td>
+<td style="text-align: right;">5</td>
+<td style="text-align: right;">43.9</td>
+<td style="text-align: right;">40.2</td>
+<td style="text-align: right;">16.40</td>
+<td style="text-align: right;">13.10</td>
+<td style="text-align: right;">-3.66</td>
+</tr>
+<tr class="even">
+<td style="text-align: left;">Chittagong</td>
+<td style="text-align: right;">21</td>
+<td style="text-align: right;">22.5</td>
+<td style="text-align: right;">25.2</td>
+<td style="text-align: right;">10.10</td>
+<td style="text-align: right;">7.52</td>
+<td style="text-align: right;">2.70</td>
+</tr>
+<tr class="odd">
+<td style="text-align: left;">Dhaka</td>
+<td style="text-align: right;">31</td>
+<td style="text-align: right;">28.7</td>
+<td style="text-align: right;">27.1</td>
+<td style="text-align: right;">8.68</td>
+<td style="text-align: right;">6.80</td>
+<td style="text-align: right;">-1.53</td>
+</tr>
+<tr class="even">
+<td style="text-align: left;">Khulna</td>
+<td style="text-align: right;">22</td>
+<td style="text-align: right;">36.3</td>
+<td style="text-align: right;">31.6</td>
+<td style="text-align: right;">10.20</td>
+<td style="text-align: right;">9.17</td>
+<td style="text-align: right;">-4.68</td>
+</tr>
+<tr class="odd">
+<td style="text-align: left;">Rajshahi</td>
+<td style="text-align: right;">9</td>
+<td style="text-align: right;">21.7</td>
+<td style="text-align: right;">27.8</td>
+<td style="text-align: right;">9.28</td>
+<td style="text-align: right;">6.81</td>
+<td style="text-align: right;">6.11</td>
+</tr>
+<tr class="even">
+<td style="text-align: left;">Rangpur</td>
+<td style="text-align: right;">12</td>
+<td style="text-align: right;">39.6</td>
+<td style="text-align: right;">38.8</td>
+<td style="text-align: right;">11.50</td>
+<td style="text-align: right;">9.42</td>
+<td style="text-align: right;">-0.79</td>
+</tr>
+<tr class="odd">
+<td style="text-align: left;">Sylhet</td>
+<td style="text-align: right;">9</td>
+<td style="text-align: right;">28.1</td>
+<td style="text-align: right;">26.4</td>
+<td style="text-align: right;">9.65</td>
+<td style="text-align: right;">7.03</td>
+<td style="text-align: right;">-1.74</td>
+</tr>
+</tbody>
+</table>
+<p>We then repeated the modeling process using a training and testing split stratified by administrative division to better ensure proportional geographic representation in both data sets. We repeated five-fold cross-validation and model selection using the same three modeling approaches: LASSO repression, KNN, and decision tree. As with the initial model, K-nearest neighbors produced the smallest errors. The resulting model had a lower test RMSE than our original model, though this difference may also reflect variation in the composition of the testing sets. The RMSE of this model was 9.09 and R-squared was 0.606.</p>
+<div class="cell">
+<div class="cell-output-display">
+<div>
+<figure class="figure">
+<p><img src="Model-Design-Selection-Evaluation_files/figure-html/unnamed-chunk-4-1.png" class="img-fluid figure-img" width="672"></p>
+</figure>
+</div>
+</div>
+</div>
+</section>
+</section>
+
+</main>
+<!-- /main column -->
+<script id="quarto-html-after-body" type="application/javascript">
+  window.document.addEventListener("DOMContentLoaded", function (event) {
+    const icon = "";
+    const anchorJS = new window.AnchorJS();
+    anchorJS.options = {
+      placement: 'right',
+      icon: icon
+    };
+    anchorJS.add('.anchored');
+    const isCodeAnnotation = (el) => {
+      for (const clz of el.classList) {
+        if (clz.startsWith('code-annotation-')) {                     
+          return true;
+        }
+      }
+      return false;
+    }
+    const onCopySuccess = function(e) {
+      // button target
+      const button = e.trigger;
+      // don't keep focus
+      button.blur();
+      // flash "checked"
+      button.classList.add('code-copy-button-checked');
+      var currentTitle = button.getAttribute("title");
+      button.setAttribute("title", "Copied!");
+      let tooltip;
+      if (window.bootstrap) {
+        button.setAttribute("data-bs-toggle", "tooltip");
+        button.setAttribute("data-bs-placement", "left");
+        button.setAttribute("data-bs-title", "Copied!");
+        tooltip = new bootstrap.Tooltip(button, 
+          { trigger: "manual", 
+            customClass: "code-copy-button-tooltip",
+            offset: [0, -8]});
+        tooltip.show();    
+      }
+      setTimeout(function() {
+        if (tooltip) {
+          tooltip.hide();
+          button.removeAttribute("data-bs-title");
+          button.removeAttribute("data-bs-toggle");
+          button.removeAttribute("data-bs-placement");
+        }
+        button.setAttribute("title", currentTitle);
+        button.classList.remove('code-copy-button-checked');
+      }, 1000);
+      // clear code selection
+      e.clearSelection();
+    }
+    const getTextToCopy = function(trigger) {
+      const outerScaffold = trigger.parentElement.cloneNode(true);
+      const codeEl = outerScaffold.querySelector('code');
+      for (const childEl of codeEl.children) {
+        if (isCodeAnnotation(childEl)) {
+          childEl.remove();
+        }
+      }
+      return codeEl.innerText;
+    }
+    const clipboard = new window.ClipboardJS('.code-copy-button:not([data-in-quarto-modal])', {
+      text: getTextToCopy
+    });
+    clipboard.on('success', onCopySuccess);
+    if (window.document.getElementById('quarto-embedded-source-code-modal')) {
+      const clipboardModal = new window.ClipboardJS('.code-copy-button[data-in-quarto-modal]', {
+        text: getTextToCopy,
+        container: window.document.getElementById('quarto-embedded-source-code-modal')
+      });
+      clipboardModal.on('success', onCopySuccess);
+    }
+      var localhostRegex = new RegExp(/^(?:http|https):\/\/localhost\:?[0-9]*\//);
+      var mailtoRegex = new RegExp(/^mailto:/);
+        var filterRegex = new RegExp('/' + window.location.host + '/');
+      var isInternal = (href) => {
+          return filterRegex.test(href) || localhostRegex.test(href) || mailtoRegex.test(href);
+      }
+      // Inspect non-navigation links and adorn them if external
+     var links = window.document.querySelectorAll('a[href]:not(.nav-link):not(.navbar-brand):not(.toc-action):not(.sidebar-link):not(.sidebar-item-toggle):not(.pagination-link):not(.no-external):not([aria-hidden]):not(.dropdown-item):not(.quarto-navigation-tool):not(.about-link)');
+      for (var i=0; i<links.length; i++) {
+        const link = links[i];
+        if (!isInternal(link.href)) {
+          // undo the damage that might have been done by quarto-nav.js in the case of
+          // links that we want to consider external
+          if (link.dataset.originalHref !== undefined) {
+            link.href = link.dataset.originalHref;
+          }
+        }
+      }
+    function tippyHover(el, contentFn, onTriggerFn, onUntriggerFn) {
+      const config = {
+        allowHTML: true,
+        maxWidth: 500,
+        delay: 100,
+        arrow: false,
+        appendTo: function(el) {
+            return el.parentElement;
+        },
+        interactive: true,
+        interactiveBorder: 10,
+        theme: 'quarto',
+        placement: 'bottom-start',
+      };
+      if (contentFn) {
+        config.content = contentFn;
+      }
+      if (onTriggerFn) {
+        config.onTrigger = onTriggerFn;
+      }
+      if (onUntriggerFn) {
+        config.onUntrigger = onUntriggerFn;
+      }
+      window.tippy(el, config); 
+    }
+    const noterefs = window.document.querySelectorAll('a[role="doc-noteref"]');
+    for (var i=0; i<noterefs.length; i++) {
+      const ref = noterefs[i];
+      tippyHover(ref, function() {
+        // use id or data attribute instead here
+        let href = ref.getAttribute('data-footnote-href') || ref.getAttribute('href');
+        try { href = new URL(href).hash; } catch {}
+        const id = href.replace(/^#\/?/, "");
+        const note = window.document.getElementById(id);
+        if (note) {
+          return note.innerHTML;
+        } else {
+          return "";
+        }
+      });
+    }
+    const xrefs = window.document.querySelectorAll('a.quarto-xref');
+    const processXRef = (id, note) => {
+      // Strip column container classes
+      const stripColumnClz = (el) => {
+        el.classList.remove("page-full", "page-columns");
+        if (el.children) {
+          for (const child of el.children) {
+            stripColumnClz(child);
+          }
+        }
+      }
+      stripColumnClz(note)
+      if (id === null || id.startsWith('sec-')) {
+        // Special case sections, only their first couple elements
+        const container = document.createElement("div");
+        if (note.children && note.children.length > 2) {
+          container.appendChild(note.children[0].cloneNode(true));
+          for (let i = 1; i < note.children.length; i++) {
+            const child = note.children[i];
+            if (child.tagName === "P" && child.innerText === "") {
+              continue;
+            } else {
+              container.appendChild(child.cloneNode(true));
+              break;
+            }
+          }
+          if (window.Quarto?.typesetMath) {
+            window.Quarto.typesetMath(container);
+          }
+          return container.innerHTML
+        } else {
+          if (window.Quarto?.typesetMath) {
+            window.Quarto.typesetMath(note);
+          }
+          return note.innerHTML;
+        }
+      } else {
+        // Remove any anchor links if they are present
+        const anchorLink = note.querySelector('a.anchorjs-link');
+        if (anchorLink) {
+          anchorLink.remove();
+        }
+        if (window.Quarto?.typesetMath) {
+          window.Quarto.typesetMath(note);
+        }
+        if (note.classList.contains("callout")) {
+          return note.outerHTML;
+        } else {
+          return note.innerHTML;
+        }
+      }
+    }
+    for (var i=0; i<xrefs.length; i++) {
+      const xref = xrefs[i];
+      tippyHover(xref, undefined, function(instance) {
+        instance.disable();
+        let url = xref.getAttribute('href');
+        let hash = undefined; 
+        if (url.startsWith('#')) {
+          hash = url;
+        } else {
+          try { hash = new URL(url).hash; } catch {}
+        }
+        if (hash) {
+          const id = hash.replace(/^#\/?/, "");
+          const note = window.document.getElementById(id);
+          if (note !== null) {
+            try {
+              const html = processXRef(id, note.cloneNode(true));
+              instance.setContent(html);
+            } finally {
+              instance.enable();
+              instance.show();
+            }
+          } else {
+            // See if we can fetch this
+            fetch(url.split('#')[0])
+            .then(res => res.text())
+            .then(html => {
+              const parser = new DOMParser();
+              const htmlDoc = parser.parseFromString(html, "text/html");
+              const note = htmlDoc.getElementById(id);
+              if (note !== null) {
+                const html = processXRef(id, note);
+                instance.setContent(html);
+              } 
+            }).finally(() => {
+              instance.enable();
+              instance.show();
+            });
+          }
+        } else {
+          // See if we can fetch a full url (with no hash to target)
+          // This is a special case and we should probably do some content thinning / targeting
+          fetch(url)
+          .then(res => res.text())
+          .then(html => {
+            const parser = new DOMParser();
+            const htmlDoc = parser.parseFromString(html, "text/html");
+            const note = htmlDoc.querySelector('main.content');
+            if (note !== null) {
+              // This should only happen for chapter cross references
+              // (since there is no id in the URL)
+              // remove the first header
+              if (note.children.length > 0 && note.children[0].tagName === "HEADER") {
+                note.children[0].remove();
+              }
+              const html = processXRef(null, note);
+              instance.setContent(html);
+            } 
+          }).finally(() => {
+            instance.enable();
+            instance.show();
+          });
+        }
+      }, function(instance) {
+      });
+    }
+        let selectedAnnoteEl;
+        const selectorForAnnotation = ( cell, annotation) => {
+          let cellAttr = 'data-code-cell="' + cell + '"';
+          let lineAttr = 'data-code-annotation="' +  annotation + '"';
+          const selector = 'span[' + cellAttr + '][' + lineAttr + ']';
+          return selector;
+        }
+        const selectCodeLines = (annoteEl) => {
+          const doc = window.document;
+          const targetCell = annoteEl.getAttribute("data-target-cell");
+          const targetAnnotation = annoteEl.getAttribute("data-target-annotation");
+          const annoteSpan = window.document.querySelector(selectorForAnnotation(targetCell, targetAnnotation));
+          const lines = annoteSpan.getAttribute("data-code-lines").split(",");
+          const lineIds = lines.map((line) => {
+            return targetCell + "-" + line;
+          })
+          let top = null;
+          let height = null;
+          let parent = null;
+          if (lineIds.length > 0) {
+              //compute the position of the single el (top and bottom and make a div)
+              const el = window.document.getElementById(lineIds[0]);
+              top = el.offsetTop;
+              height = el.offsetHeight;
+              parent = el.parentElement.parentElement;
+            if (lineIds.length > 1) {
+              const lastEl = window.document.getElementById(lineIds[lineIds.length - 1]);
+              const bottom = lastEl.offsetTop + lastEl.offsetHeight;
+              height = bottom - top;
+            }
+            if (top !== null && height !== null && parent !== null) {
+              // cook up a div (if necessary) and position it 
+              let div = window.document.getElementById("code-annotation-line-highlight");
+              if (div === null) {
+                div = window.document.createElement("div");
+                div.setAttribute("id", "code-annotation-line-highlight");
+                div.style.position = 'absolute';
+                parent.appendChild(div);
+              }
+              div.style.top = top - 2 + "px";
+              div.style.height = height + 4 + "px";
+              div.style.left = 0;
+              let gutterDiv = window.document.getElementById("code-annotation-line-highlight-gutter");
+              if (gutterDiv === null) {
+                gutterDiv = window.document.createElement("div");
+                gutterDiv.setAttribute("id", "code-annotation-line-highlight-gutter");
+                gutterDiv.style.position = 'absolute';
+                const codeCell = window.document.getElementById(targetCell);
+                const gutter = codeCell.querySelector('.code-annotation-gutter');
+                gutter.appendChild(gutterDiv);
+              }
+              gutterDiv.style.top = top - 2 + "px";
+              gutterDiv.style.height = height + 4 + "px";
+            }
+            selectedAnnoteEl = annoteEl;
+          }
+        };
+        const unselectCodeLines = () => {
+          const elementsIds = ["code-annotation-line-highlight", "code-annotation-line-highlight-gutter"];
+          elementsIds.forEach((elId) => {
+            const div = window.document.getElementById(elId);
+            if (div) {
+              div.remove();
+            }
+          });
+          selectedAnnoteEl = undefined;
+        };
+          // Handle positioning of the toggle
+      window.addEventListener(
+        "resize",
+        throttle(() => {
+          elRect = undefined;
+          if (selectedAnnoteEl) {
+            selectCodeLines(selectedAnnoteEl);
+          }
+        }, 10)
+      );
+      function throttle(fn, ms) {
+      let throttle = false;
+      let timer;
+        return (...args) => {
+          if(!throttle) { // first call gets through
+              fn.apply(this, args);
+              throttle = true;
+          } else { // all the others get throttled
+              if(timer) clearTimeout(timer); // cancel #2
+              timer = setTimeout(() => {
+                fn.apply(this, args);
+                timer = throttle = false;
+              }, ms);
+          }
+        };
+      }
+        // Attach click handler to the DT
+        const annoteDls = window.document.querySelectorAll('dt[data-target-cell]');
+        for (const annoteDlNode of annoteDls) {
+          annoteDlNode.addEventListener('click', (event) => {
+            const clickedEl = event.target;
+            if (clickedEl !== selectedAnnoteEl) {
+              unselectCodeLines();
+              const activeEl = window.document.querySelector('dt[data-target-cell].code-annotation-active');
+              if (activeEl) {
+                activeEl.classList.remove('code-annotation-active');
+              }
+              selectCodeLines(clickedEl);
+              clickedEl.classList.add('code-annotation-active');
+            } else {
+              // Unselect the line
+              unselectCodeLines();
+              clickedEl.classList.remove('code-annotation-active');
+            }
+          });
+        }
+    const findCites = (el) => {
+      const parentEl = el.parentElement;
+      if (parentEl) {
+        const cites = parentEl.dataset.cites;
+        if (cites) {
+          return {
+            el,
+            cites: cites.split(' ')
+          };
+        } else {
+          return findCites(el.parentElement)
+        }
+      } else {
+        return undefined;
+      }
+    };
+    var bibliorefs = window.document.querySelectorAll('a[role="doc-biblioref"]');
+    for (var i=0; i<bibliorefs.length; i++) {
+      const ref = bibliorefs[i];
+      const citeInfo = findCites(ref);
+      if (citeInfo) {
+        tippyHover(citeInfo.el, function() {
+          var popup = window.document.createElement('div');
+          citeInfo.cites.forEach(function(cite) {
+            var citeDiv = window.document.createElement('div');
+            citeDiv.classList.add('hanging-indent');
+            citeDiv.classList.add('csl-entry');
+            var biblioDiv = window.document.getElementById('ref-' + cite);
+            if (biblioDiv) {
+              citeDiv.innerHTML = biblioDiv.innerHTML;
+            }
+            popup.appendChild(citeDiv);
+          });
+          return popup.innerHTML;
+        });
+      }
+    }
+  });
+  </script>
+</div> <!-- /content -->
+
+
+
+
+</body></html>

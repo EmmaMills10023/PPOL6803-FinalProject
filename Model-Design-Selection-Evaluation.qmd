@@ -1,0 +1,322 @@
+---
+title: "Model Design, Selection, and Evaluation"
+format: html
+editor: visual
+---
+
+# Model Design
+### Data
+We combined three datasets. The World Bank 2010 Bangladesh poverty map gives our target, the poverty headcount ratio (the share of people below the poverty line) for each upazila, along with indicators from the 2011 census. VIIRS satellite nightlights give each upazila's average brightness at night.
+The nightlights file identifies upazilas only by ID number, so we used geoBoundaries upazila shapes to link the two. We matched each ID to its geoBoundaries shape, then matched each shape to the World Bank upazila that contains it. Matching by location avoided spelling differences and repeated upazila names. All 544 upazilas matched one to one, with no missing values.
+
+### Features
+We use 2013 nightlights, the closest year to the 2010 poverty data, since VIIRS begins in 2012. We dropped variables that are versions of the target: the extreme poverty rate, the number of poor people, and the share in the national bottom 40% (correlation 0.97 with poverty). We also dropped the other nightlight years, which nearly duplicate each other.
+That leaves 26 features: nightlights, total population, area, population density, and census percentages on electricity, sanitation, drinking water, literacy and schooling, employment by sector, child nutrition, age groups and rural population share.
+
+### Train/test split
+We held out 20% of upazilas as a test set and did not use it until the final evaluation. The split was stratified by rural/urban status (urban means 50% or less of the population is rural), so both sets are about 13% urban. This keeps enough urban upazilas in the test set to compare errors later.
+### Preprocessing
+Nightlights, population, density and area are highly skewed: a few city upazilas such as central Dhaka have extreme values. We log-transformed these four variables so those cities do not dominate. Because some upazilas have zero measured light, we added a small offset before taking the log: 0.00035 for nightlights (half the smallest non-zero value) and 0.01 for the others.
+We then standardized every feature to mean 0 and standard deviation 1. Without this, features measured in large units, like population, would dominate KNN's similarity measure and the lasso penalty.
+
+# Model Selection
+We compared three models using 5-fold cross-validation on the training set only, with folds stratified by poverty rate. Lasso fits one linear equation and shrinks unhelpful features to zero; we tuned its penalty. KNN predicts an upazila's poverty rate as the average of its most similar upazilas; we tuned the number of neighbors. A regression tree splits upazilas into groups with yes/no questions about the features; we tuned its depth and cost complexity.
+KNN with 11 neighbors had the lowest cross-validation error, an RMSE of 10.0 percentage points, compared with 11.3 for lasso and 11.8 for the tree. Rerunning the models with 2015 nightlights gave nearly the same result (KNN RMSE 10.1, again with 11 neighbors), so the choice of nightlight year does not drive the result. KNN is our final model; its test-set accuracy and rural/urban errors follow in the next section.
+
+# Model Evaluation 
+### Overall Model Performance
+After selecting K-nearest neighbors (KNN) as our final model based on its cross-validation performance, we evaluated its predictive accuracy using the reserved testing data. To contextualize the model’s performance, we constructed a baseline model that predicted the mean poverty rate of the training data for every upazila in the testing set. Therefore, the baseline prediction is simply the average poverty rate, which produces a root mean square error (RMSE) of 15.5 percentage points, compared to 10.2 percentage points for the KNN model, representing a 34% reduction in RMSE. This suggests that incorporating nighttime light and other upazila-level characteristics improves our ability to predict poverty rates relative to simply using the average poverty rate. The final model had a mean absolute error (MAE) of 8.01 and an R-squared value of 0.579. 
+	
+### Variation in Model Performance
+In addition to measures of the model’s overall performance, we wanted to evaluate how the model performed across different types of upazilas. Given the potential use of this model to inform the geographic targeting of poverty reduction efforts, it is particularly important to understand whether the model performs well in areas with greater need, such as rural and historically higher-poverty upazilas. 
+Nighttime light intensity may reflect economic activity differently in urban versus rural upazilas due to differences in industry, population density, and access to electricity. As hypothesized, the model’s predictions are better for urban upazilas than rural upazilas, with RMSEs of 7.93 and 10.5, respectively. As shown in the figure below, the model tends to overpredict poverty rates for urban areas with more variation in predictions for rural upazilas. 
+
+```{r}
+#| include: false
+# Background code. See 04-modeling and 05-evaluate_model for complete code
+library(tidyverse)
+library(tidymodels)
+
+set.seed(670)  
+
+
+# 1. Read the clean data and add a rural/urban label
+upazilas <- read_csv("data/processed/upazila_clean.csv") |>
+  mutate(rural = if_else(rural_pop_pct > 50, "rural", "urban"))
+
+count(upazilas, rural)   # 475 rural (88%), 69 urban (12%)
+
+
+# 2. Split into training and test sets
+# Training set (80%): the models learn from this 
+# Test set (20%): we hide it until the very end, to get an honest score.
+# strata = rural makes sure both sets have the same rural/urban mix, so the test set has enough urban upazilas to compare errors later.
+upz_split <- initial_split(upazilas, prop = 0.8, strata = rural)
+upz_train <- training(upz_split)
+upz_test  <- testing(upz_split)
+
+
+# Cross-validation folds (only on the training set) 
+# 5-fold CV: cut the training set into 5 pieces. Train on 4, check on the 5th,and repeat so each piece gets a turn. We use the average error to choose settings (like the lasso penalty) without touching the test set.
+upz_folds <- vfold_cv(upz_train, v = 5, strata = poverty_hcr)
+
+
+#4. Recipe: how to prepare the data before modeling
+# - names, codes and the rural label are kept for later but NOT used as predictors
+# - ntl_2016 is dropped: it's almost a copy of ntl_2015 (correlation 0.998) / thoughts?
+# - nightlights, population, density and area are very skewed (a few huge
+#   values), so we log them. offset = 0.01 because some lights are exactly 0.
+# - normalize puts every predictor on the same scale (mean 0, sd 1). Lasso and
+#   KNN need this; otherwise big-number columns would dominate.
+upz_recipe <- recipe(poverty_hcr ~ ., data = upz_train) |>
+  update_role(upaz_code, division, district, upazila, rural,
+              new_role = "id") |>
+  step_rm(ntl_2016, ntl_2015) |>
+  step_log(total_pop, pop_density, area_km2, offset = 0.01) |>
+  step_log(ntl_2013, offset = 0.00035) |>
+  step_zv(all_predictors()) |>
+  step_normalize(all_predictors())
+
+
+#5. The three models
+# Lasso: a linear regression that shrinks unhelpful predictors to zero.
+# penalty = how hard it shrinks.
+lasso_spec <- linear_reg(penalty = tune(), mixture = 1) |>
+  set_engine("glmnet")
+
+# KNN: predicts an upazila's poverty as the average of the k most similar
+# upazilas. neighbors = k.
+knn_spec <- nearest_neighbor(neighbors = tune()) |>
+  set_engine("kknn") |>
+  set_mode("regression")
+
+# Regression tree: splits the data into groups with yes/no questions
+# questions like "is electricity > 40%?". cost_complexity and tree_depth control how big
+# the tree can grow (too big = memorizes the training data).
+tree_spec <- decision_tree(cost_complexity = tune(), tree_depth = tune()) |>
+  set_engine("rpart") |>
+  set_mode("regression")
+
+
+#6. Tune each model with cross-validation -- A workflow = recipe + model together
+lasso_wf <- workflow() |> add_recipe(upz_recipe) |> add_model(lasso_spec)
+knn_wf   <- workflow() |> add_recipe(upz_recipe) |> add_model(knn_spec)
+tree_wf  <- workflow() |> add_recipe(upz_recipe) |> add_model(tree_spec)
+
+# The values we try for each setting
+lasso_grid <- grid_regular(penalty(range = c(-3, 1)), levels = 30)
+knn_grid   <- tibble(neighbors = 1:40)
+tree_grid  <- grid_regular(cost_complexity(), tree_depth(range = c(2, 10)),
+                           levels = 5)
+
+# Fit every setting on every fold (takes under a minute).
+# A warning about "estimate is constant" is fine: at the biggest lasso
+# penalties every predictor is shrunk to 0, so it predicts the same number
+# for everyone and R-squared can't be computed.
+lasso_res <- tune_grid(lasso_wf, resamples = upz_folds, grid = lasso_grid)
+knn_res   <- tune_grid(knn_wf,   resamples = upz_folds, grid = knn_grid)
+tree_res  <- tune_grid(tree_wf,  resamples = upz_folds, grid = tree_grid)
+
+# How the error changes with each setting
+autoplot(lasso_res)
+autoplot(knn_res)
+autoplot(tree_res)
+
+
+# 7. Compare the models 
+# RMSE = typical size of a prediction error, in poverty percentage points.
+# Lower is better.
+cv_results <- bind_rows(
+  show_best(lasso_res, metric = "rmse", n = 1) |> mutate(model = "lasso"),
+  show_best(knn_res,   metric = "rmse", n = 1) |> mutate(model = "knn"),
+  show_best(tree_res,  metric = "rmse", n = 1) |> mutate(model = "tree")
+) |>
+  select(model, cv_rmse = mean, std_err) |>
+  arrange(cv_rmse)
+
+cv_results
+
+
+#8. Final check on the test set 
+# Take the model with the lowest CV RMSE, lock in its best settings, train it on the full training set and score it on the hidden test set.
+best_name <- cv_results$model[1]
+
+best_wf <- list(lasso = lasso_wf, knn = knn_wf, tree = tree_wf)[[best_name]]
+best_res <- list(lasso = lasso_res, knn = knn_res, tree = tree_res)[[best_name]]
+
+final_wf  <- finalize_workflow(best_wf, select_best(best_res, metric = "rmse"))
+final_fit <- last_fit(final_wf, upz_split)
+
+test_preds <- collect_predictions(final_fit) |>
+  bind_cols(upz_test |> select(upaz_code, upazila, district, division, rural)) |>
+  mutate(error = .pred - poverty_hcr)
+```
+
+```{r}
+#| echo: false
+ggplot(test_preds, aes(x = poverty_hcr, y = .pred, color = rural)) +
+  geom_point(alpha = 0.7, size = 2.5) +
+  geom_abline(
+    intercept = 0,
+    slope = 1,
+    linetype = "dashed",
+    color = "gray40"
+  ) +
+  coord_equal() +
+  labs(
+    title = "Observed vs. predicted poverty rates",
+    subtitle = paste("Final model:", best_name),
+    x = "Observed poverty rate (%)",
+    y = "Predicted poverty rate (%)",
+    color = "Upazila type"
+  ) +
+  theme_minimal()
+
+```
+
+Another important consideration of our model is variation in predictive accuracy by historical levels of poverty. To evaluate the model’s performance for upazilas with different levels of poverty, we break the upazilas in the testing set into four poverty quartiles and calculate the RMSE, MAE, and average prediction error for each quartile. As shown in the table below, the model is strongest for upazilas in the middle 50% and weakest for the upazilas with the highest levels of poverty. The average error of -11 percentage points for high-poverty upazilas is an important limitation of the model, as systematically underestimating poverty in the highest-poverty upazilas could result in resources being directed away from the areas with the greatest need. 
+
+| Poverty Quartile | n  | Actual Mean | Predicted Mean | RMSE  | MAE   | Mean Error |
+|-----------------:|---:|------------:|---------------:|------:|------:|-----------:|
+| 1                | 28 | 10.8        | 18.6           | 10.30 | 7.83  | 7.78       |
+| 2                | 27 | 24.7        | 28.4           | 9.52  | 7.25  | 3.66       |
+| 3                | 27 | 36.0        | 32.2           | 7.06  | 5.93  | -3.79      |
+| 4                | 27 | 50.3        | 39.3           | 12.90 | 11.00 | -11.00     |
+
+### Geographic Considerations and Limitations 
+Another potential limitation of our modeling approach is the geographic relationship between observations. Nearby upazilas may share similar economic, demographic, and infrastructural characteristics. As a result, randomly assigning upazilas to training and testing sets may produce overly optimistic estimates of model performance, particularly if the model is later used to predict poverty in geographic areas that are not well represented in the training data. 
+To explore this relationship, we first calculated the RMSE separately for each of Bangladesh’s administrative divisions. Model performance varied across divisions, with RMSEs ranging from  8.68 in the most populous division, Dhaka, to 11.5 in Rangpur. 
+
+| Division   | n  | Actual Mean | Predicted Mean | RMSE  | MAE   | Mean Error |
+|:-----------|---:|------------:|---------------:|------:|------:|-----------:|
+| Barisal    | 5  | 43.9        | 40.2           | 16.40 | 13.10 | -3.66      |
+| Chittagong | 21 | 22.5        | 25.2           | 10.10 | 7.52  | 2.70       |
+| Dhaka      | 31 | 28.7        | 27.1           | 8.68  | 6.80  | -1.53      |
+| Khulna     | 22 | 36.3        | 31.6           | 10.20 | 9.17  | -4.68      |
+| Rajshahi   | 9  | 21.7        | 27.8           | 9.28  | 6.81  | 6.11       |
+| Rangpur    | 12 | 39.6        | 38.8           | 11.50 | 9.42  | -0.79      |
+| Sylhet     | 9  | 28.1        | 26.4           | 9.65  | 7.03  | -1.74      |
+
+We then repeated the modeling process using a training and testing split stratified by administrative division to better ensure proportional geographic representation in both data sets. We repeated five-fold cross-validation and model selection using the same three modeling approaches: LASSO repression, KNN, and decision tree. As with the initial model, K-nearest neighbors produced the smallest errors. The resulting model had a lower test RMSE than our original model, though this difference may also reflect variation in the composition of the testing sets. The RMSE of this model was 9.09 and R-squared was 0.606. 
+
+```{r}
+#| include: false
+# Re-fold by division, evaluate new knn model 
+upazilas %>%
+  group_by(division) %>%
+  count()
+
+set.seed(1616)
+
+upz_region_split <- initial_split(upazilas, prop = 0.8, strata = division)
+upz_region_train <- training(upz_region_split)
+upz_region_test  <- testing(upz_region_split)
+
+upz_region_folds <- vfold_cv(upz_region_train, v = 5, strata = poverty_hcr)
+
+upz_region_recipe <- recipe(poverty_hcr ~ ., data = upz_region_train) |>
+  update_role(upaz_code, division, district, upazila, rural,
+              new_role = "id") |>
+  step_rm(ntl_2016) |>
+  step_log(ntl_2015, total_pop, pop_density, area_km2, offset = 0.01) |>
+  step_zv(all_predictors()) |>
+  step_normalize(all_predictors())
+
+lasso_spec <- linear_reg(penalty = tune(), mixture = 1) |>
+  set_engine("glmnet")
+
+
+knn_spec <- nearest_neighbor(neighbors = tune()) |>
+  set_engine("kknn") |>
+  set_mode("regression")
+
+tree_spec <- decision_tree(cost_complexity = tune(), tree_depth = tune()) |>
+  set_engine("rpart") |>
+  set_mode("regression")
+
+
+#6. Tune each model with cross-validation -- A workflow = recipe + model together
+lasso_wf <- workflow() |> add_recipe(upz_region_recipe) |> add_model(lasso_spec)
+knn_wf   <- workflow() |> add_recipe(upz_region_recipe) |> add_model(knn_spec)
+tree_wf  <- workflow() |> add_recipe(upz_region_recipe) |> add_model(tree_spec)
+
+# The values we try for each setting
+lasso_grid <- grid_regular(penalty(range = c(-3, 1)), levels = 30)
+knn_grid   <- tibble(neighbors = 1:40)
+tree_grid  <- grid_regular(cost_complexity(), tree_depth(range = c(2, 10)),
+                           levels = 5)
+
+# Fit every setting on every fold (takes under a minute).
+# A warning about "estimate is constant" is fine: at the biggest lasso
+# penalties every predictor is shrunk to 0, so it predicts the same number
+# for everyone and R-squared can't be computed.
+lasso_res <- tune_grid(lasso_wf, resamples = upz_region_folds, grid = lasso_grid)
+knn_res   <- tune_grid(knn_wf,   resamples = upz_region_folds, grid = knn_grid)
+tree_res  <- tune_grid(tree_wf,  resamples = upz_region_folds, grid = tree_grid)
+
+# How the error changes with each setting
+autoplot(lasso_res)
+autoplot(knn_res)
+autoplot(tree_res)
+
+
+# 7. Compare the models 
+# RMSE = typical size of a prediction error, in poverty percentage points.
+# Lower is better.
+cv_results <- bind_rows(
+  show_best(lasso_res, metric = "rmse", n = 1) |> mutate(model = "lasso"),
+  show_best(knn_res,   metric = "rmse", n = 1) |> mutate(model = "knn"),
+  show_best(tree_res,  metric = "rmse", n = 1) |> mutate(model = "tree")
+) |>
+  select(model, cv_rmse = mean, std_err) |>
+  arrange(cv_rmse)
+
+cv_results
+
+
+#8. Final check on the test set 
+# Take the model with the lowest CV RMSE, lock in its best settings, train it on the full training set and score it on the hidden test set.
+best_name <- cv_results$model[1]
+
+best_wf <- list(lasso = lasso_wf, knn = knn_wf, tree = tree_wf)[[best_name]]
+best_res <- list(lasso = lasso_res, knn = knn_res, tree = tree_res)[[best_name]]
+
+final_wf  <- finalize_workflow(best_wf, select_best(best_res, metric = "rmse"))
+final_region_fit <- last_fit(final_wf, upz_region_split)
+
+best_name
+collect_metrics(final_region_fit)   # test RMSE and R-squared
+
+test_region_preds <- collect_predictions(final_region_fit) |>
+  bind_cols(upz_region_test |> select(upaz_code, upazila, district, division, rural)) |>
+  mutate(error = .pred - poverty_hcr)
+
+test_region_preds |>
+  group_by(division) |>
+  rmse(truth = poverty_hcr, estimate = .pred)
+
+```
+
+
+```{r}
+#| echo: false
+ggplot(test_region_preds, aes(x = poverty_hcr, y = .pred, color = division)) +
+  geom_point(alpha = 0.7, size = 2.5) +
+  geom_abline(
+    intercept = 0,
+    slope = 1,
+    linetype = "dashed",
+    color = "gray40"
+  ) +
+  coord_equal() +
+  labs(
+    title = "Observed vs. predicted poverty rates",
+    subtitle = paste("Final model:", best_name),
+    x = "Observed poverty rate (%)",
+    y = "Predicted poverty rate (%)",
+    color = "Upazila division"
+  ) +
+  theme_minimal()
+```
+
+
